@@ -1,0 +1,42 @@
+[functions.assign-role]
+verify_jwt = false
+
+[functions.sync-profile-claims]
+verify_jwt = false
+
+[functions.upload-lab-result]
+verify_jwt = false
+
+[functions.download-lab-result]
+verify_jwt = false
+
+[functions.admin-operations]
+verify_jwt = false
+
+[functions.manual-transfer]
+verify_jwt = false
+
+[functions.subscription-status]
+verify_jwt = false
+
+[functions.medication-reminders]
+verify_jwt = false
+
+[functions.dispatch-medication-reminders]
+verify_jwt = false
+
+[functions.patient-medical-data]
+verify_jwt = false
+
+[functions.doctor-prescription]
+verify_jwt = false
+
+[functions.patient-documents]
+verify_jwt = false
+
+[functions.pharmacy-operations]
+verify_jwt = false
+
+[auth.third_party.firebase]
+enabled = true
+project_id = "doctordz-2d35f"
