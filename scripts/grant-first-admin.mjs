@@ -1,18 +1,45 @@
 import { createInterface } from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
+import { execFileSync } from 'node:child_process';
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 
 const projectId = process.env.FIREBASE_PROJECT_ID;
 const email = process.argv[2]?.trim().toLowerCase();
+const useGcloudCredential = process.argv.includes('--gcloud');
 
 if (!projectId || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-  console.error('Usage: FIREBASE_PROJECT_ID=<project-id> node scripts/grant-first-admin.mjs <verified-email>');
+  console.error('Usage: FIREBASE_PROJECT_ID=<project-id> node scripts/grant-first-admin.mjs <verified-email> [--gcloud]');
   process.exit(1);
 }
 
+let credential;
+if (useGcloudCredential) {
+  try {
+    execFileSync('gcloud', ['auth', 'print-access-token'], { stdio: 'ignore' });
+  } catch (error) {
+    console.error('Could not use the active gcloud account. Run gcloud auth login and try again.');
+    process.exit(1);
+  }
+
+  credential = {
+    async getAccessToken() {
+      const accessToken = execFileSync('gcloud', ['auth', 'print-access-token'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim();
+      if (!accessToken) {
+        throw new Error('gcloud returned an empty access token.');
+      }
+      return { access_token: accessToken, expires_in: 3600 };
+    },
+  };
+} else {
+  credential = applicationDefault();
+}
+
 const app = initializeApp({
-  credential: applicationDefault(),
+  credential,
   projectId,
 });
 const auth = getAuth(app);
