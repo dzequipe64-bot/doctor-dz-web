@@ -121,7 +121,7 @@ Deno.serve(async (request) => {
 
   try {
     const context = await authorizeRequest(request);
-    if (!['patient', 'doctor', 'lab', 'pharmacy'].includes(context.decoded.app_role)) {
+    if (!['patient', 'doctor', 'lab', 'pharmacy', 'radiology'].includes(context.decoded.app_role)) {
       return jsonResponse({ error: 'نوع الحساب غير مؤهل لاستخدام هذه الخدمة.' }, 403);
     }
 

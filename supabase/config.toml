@@ -1,6 +1,12 @@
 [functions.assign-role]
 verify_jwt = false
 
+[functions.accept-doctor-staff-invitation]
+verify_jwt = false
+
+[functions.accept-radiology-staff-invitation]
+verify_jwt = false
+
 [functions.sync-profile-claims]
 verify_jwt = false
 
@@ -14,6 +20,12 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.manual-transfer]
+verify_jwt = false
+
+[functions.chargily-checkout]
+verify_jwt = false
+
+[functions.chargily-webhook]
 verify_jwt = false
 
 [functions.subscription-status]
@@ -37,6 +49,12 @@ verify_jwt = false
 [functions.pharmacy-operations]
 verify_jwt = false
 
+[functions.professional-profile]
+verify_jwt = false
+
+[functions.radiology-attachments]
+verify_jwt = false
+
 [auth.third_party.firebase]
 enabled = true
-project_id = "doctordz-2d35f"
+project_id = "crddushslkemxoqehqep"

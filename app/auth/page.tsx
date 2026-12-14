@@ -14,19 +14,28 @@ import {
 import { requireSupabaseClient } from '@/lib/supabase';
 import { syncProfileClaims } from '@/lib/sync-profile-claims';
 import { algerianWilayas } from '@/lib/wilayas';
+import { onAuthStateChanged } from 'firebase/auth';
 import type { ConfirmationResult, RecaptchaVerifier } from 'firebase/auth';
 
 const CONSENT_VERSION = 'phase-1-2026-10';
 const categories = [
-  { key: 'patient', label: 'مريض', note: 'حساب جاهز بعد التسجيل', status: 'جاهز' },
-  { key: 'doctor', label: 'طبيب', note: 'يخضع الحساب لمراجعة المستندات', status: 'قيد المراجعة' },
-  { key: 'lab', label: 'مختبر', note: 'يخضع الحساب لمراجعة المستندات', status: 'قيد المراجعة' },
-  { key: 'pharmacy', label: 'صيدلية', note: 'يخضع الحساب لمراجعة المستندات', status: 'قيد المراجعة' },
+  { key: 'patient', label: 'مريض' },
+  { key: 'doctor', label: 'طبيب' },
+  { key: 'lab', label: 'مختبر' },
+  { key: 'pharmacy', label: 'صيدلية' },
+  { key: 'radiology', label: 'مركز أشعة' },
 ] as const;
 type AppRole = (typeof categories)[number]['key'];
 type AuthMethod = 'email' | 'phone';
 type AuthMode = 'register' | 'login';
-type Feedback = { type: 'success' | 'error' | 'info'; text: string; action?: 'login' };
+type Feedback = { type: 'success' | 'error' | 'info'; text: string; action?: 'login' | 'retry-provisioning' };
+
+class AccountProvisioningError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+    this.name = 'AccountProvisioningError';
+  }
+}
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
@@ -39,6 +48,7 @@ function accountDestination(category: AppRole, status: 'ready' | 'pending' | 'bl
   if (category === 'doctor') return '/doctor/share';
   if (category === 'lab') return '/lab';
   if (category === 'pharmacy') return '/pharmacy';
+  if (category === 'radiology') return '/radiology';
   return '/verification';
 }
 
@@ -99,9 +109,14 @@ async function provisionAccount(user: User, category: AppRole, fullName: string,
       } catch {
         // Ignore malformed error payloads and fall back to the base message.
       }
-      throw new Error(`${detail} تأكد من نشر Edge Function assign-role وإعداد أسرار Firebase وSupabase.`);
+      throw new AccountProvisioningError(
+        `${detail} تأكد من نشر Edge Function assign-role وإعداد أسرار Firebase وSupabase.`,
+        context.status,
+      );
     }
-    throw new Error(`${error.message}. تأكد من نشر Edge Function assign-role وإعداد أسرار Firebase وSupabase.`);
+    throw new AccountProvisioningError(
+      `${error.message}. تأكد من نشر Edge Function assign-role وإعداد أسرار Firebase وSupabase.`,
+    );
   }
   if (data?.error) throw new Error(data.error);
   return data as { status: 'ready' | 'pending' };
@@ -139,11 +154,13 @@ export default function AuthPage() {
   const [wilaya, setWilaya] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordConfirmation, setPasswordConfirmation] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [otp, setOtp] = useState('');
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
   const [message, setMessage] = useState<Feedback | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [recoveryUser, setRecoveryUser] = useState<User | null>(null);
   const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
   const selectedCategory = categories.find((item) => item.key === category) ?? categories[0];
 
@@ -152,26 +169,59 @@ export default function AuthPage() {
     if (requestedMode === 'login' || requestedMode === 'register') setMode(requestedMode);
   }, []);
 
+  useEffect(() => {
+    const auth = getFirebaseAuth();
+    if (!auth) return;
+    return onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        setRecoveryUser(null);
+        return;
+      }
+      void user.getIdTokenResult(true)
+        .then((token) => setRecoveryUser(token.claims.app_role ? null : user))
+        .catch((error: unknown) => {
+          setMessage({ type: 'error', text: errorMessage(error, 'تعذر التحقق من جلسة التسجيل الحالية.') });
+        });
+    });
+  }, []);
+
+  const finishRegistration = async (user: User) => {
+    let profile: { status: 'ready' | 'pending' };
+    try {
+      profile = await provisionAccount(user, category, fullName.trim(), wilaya.trim());
+    } catch (error) {
+      const needsLogin = error instanceof AccountProvisioningError && [401, 403, 409].includes(error.status ?? 0);
+      setMessage({
+        type: 'error',
+        text: `تم إنشاء هوية Firebase لكن لم يكتمل ملف Doctor DZ: ${errorMessage(error, 'تعذر إنشاء الملف.')}. ${needsLogin ? 'سجّل الدخول أو تواصل مع الدعم.' : 'احتفظ بجلسة التسجيل واضغط «إعادة محاولة إكمال الحساب» بعد إصلاح إعداد الخدمة.'}`,
+        action: needsLogin ? 'login' : 'retry-provisioning',
+      });
+      return;
+    }
+
+    try {
+      const refreshedToken = await user.getIdTokenResult(true);
+      if (refreshedToken.claims.role !== 'authenticated' || refreshedToken.claims.app_role !== category) {
+        throw new Error('تعذر تحديث صلاحيات الحساب بعد التسجيل. سجّل الدخول مجدداً قبل المتابعة.');
+      }
+    } catch (error) {
+      setMessage({ type: 'error', text: errorMessage(error, 'تعذر تحديث صلاحيات الحساب بعد التسجيل. سجّل الدخول مجدداً قبل المتابعة.'), action: 'login' });
+      return;
+    }
+
+    setMessage({
+      type: 'success',
+      text: profile.status === 'ready'
+        ? 'تم إنشاء حساب المريض وتفعيله بنجاح.'
+        : 'تم إنشاء الحساب بنجاح. سيبقى قيد المراجعة قبل تفعيل الخدمات المهنية.',
+    });
+    const destination = accountDestination(category, profile.status);
+    if (destination) router.replace(destination);
+  };
+
   const finishAuthentication = async (user: User) => {
     if (mode === 'register') {
-      let profile: { status: 'ready' | 'pending' };
-      try {
-        profile = await provisionAccount(user, category, fullName.trim(), wilaya.trim());
-        const refreshedToken = await user.getIdTokenResult(true);
-        if (refreshedToken.claims.role !== 'authenticated' || refreshedToken.claims.app_role !== category) {
-          throw new Error('تعذر تحديث صلاحيات الحساب بعد التسجيل. سجّل الدخول مجدداً قبل المتابعة.');
-        }
-      } catch (error) {
-        throw new Error(`تم إنشاء هوية Firebase لكن لم يكتمل ملف Doctor DZ: ${errorMessage(error, 'تعذر إنشاء الملف.')}. لا تحاول إنشاء حساب جديد؛ أصلح إعدادات الخدمة ثم سجّل الدخول أو تواصل مع الدعم.`);
-      }
-      setMessage({
-        type: 'success',
-        text: profile.status === 'ready'
-          ? 'تم إنشاء حساب المريض وتفعيله بنجاح.'
-          : 'تم إنشاء الحساب بنجاح. سيبقى قيد المراجعة قبل تفعيل الخدمات المهنية.',
-      });
-      const destination = accountDestination(category, profile.status);
-      if (destination) router.replace(destination);
+      await finishRegistration(user);
       return;
     }
 
@@ -196,7 +246,15 @@ export default function AuthPage() {
       return;
     }
     if (mode === 'register' && !fullName.trim()) {
-      setMessage({ type: 'error', text: 'أدخل الاسم الكامل لإنشاء الحساب.' });
+      setMessage({ type: 'error', text: category === 'radiology' ? 'أدخل اسم مركز الأشعة لإنشاء الحساب.' : 'أدخل الاسم الكامل لإنشاء الحساب.' });
+      return;
+    }
+    if (mode === 'register' && category === 'radiology' && !wilaya.trim()) {
+      setMessage({ type: 'error', text: 'اختر ولاية مركز الأشعة قبل إنشاء الحساب.' });
+      return;
+    }
+    if (mode === 'register' && password !== passwordConfirmation) {
+      setMessage({ type: 'error', text: 'كلمتا المرور غير متطابقتين. أعد كتابة التأكيد.' });
       return;
     }
 
@@ -235,6 +293,32 @@ export default function AuthPage() {
     }
   };
 
+  const retryRegistration = async () => {
+    const user = recoveryUser ?? getFirebaseAuth()?.currentUser;
+    if (!user) {
+      setMessage({ type: 'error', text: 'انتهت جلسة التسجيل. سجّل الدخول أو تواصل مع الدعم.' });
+      return;
+    }
+    if (!consent) {
+      setMessage({ type: 'error', text: 'يجب الاطلاع على سياسة الخصوصية والموافقة عليها قبل إكمال الحساب.' });
+      return;
+    }
+    if (!fullName.trim()) {
+      setMessage({ type: 'error', text: category === 'radiology' ? 'أدخل اسم مركز الأشعة لإكمال ملف الحساب.' : 'أدخل الاسم الكامل لإكمال ملف الحساب.' });
+      return;
+    }
+    if (category === 'radiology' && !wilaya.trim()) {
+      setMessage({ type: 'error', text: 'اختر ولاية مركز الأشعة لإكمال ملف الحساب.' });
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await finishRegistration(user);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handlePhoneCodeSend = async () => {
     setMessage(null);
     if (!consent) {
@@ -242,7 +326,11 @@ export default function AuthPage() {
       return;
     }
     if (mode === 'register' && !fullName.trim()) {
-      setMessage({ type: 'error', text: 'أدخل الاسم الكامل لإنشاء الحساب.' });
+      setMessage({ type: 'error', text: category === 'radiology' ? 'أدخل اسم مركز الأشعة لإنشاء الحساب.' : 'أدخل الاسم الكامل لإنشاء الحساب.' });
+      return;
+    }
+    if (mode === 'register' && category === 'radiology' && !wilaya.trim()) {
+      setMessage({ type: 'error', text: 'اختر ولاية مركز الأشعة قبل إنشاء الحساب.' });
       return;
     }
     const auth = getFirebaseAuth();
@@ -293,6 +381,7 @@ export default function AuthPage() {
 
   const changeMode = (nextMode: AuthMode) => {
     setMode(nextMode);
+    setPasswordConfirmation('');
     setMessage(null);
     setConfirmationResult(null);
     setOtp('');
@@ -319,7 +408,7 @@ export default function AuthPage() {
             </p>
           </div>
           <div className="rounded-[22px] border border-white/15 bg-white/5 p-4 text-sm leading-7 text-sky-50/90">
-            <strong className="text-white">الفئة المختارة:</strong> {selectedCategory.label} — {selectedCategory.note}
+            <strong className="text-white">الفئة المختارة:</strong> {selectedCategory.label}
           </div>
         </aside>
 
@@ -354,8 +443,8 @@ export default function AuthPage() {
           </div>
 
           <div className="mb-5 space-y-3">
-            <p className="text-sm font-bold text-slate-600">الفئة {mode === 'register' ? 'الجديدة' : 'المسجّلة'}</p>
-            <div className="grid grid-cols-2 gap-2 sm:gap-3">
+            <p className="text-sm font-bold text-slate-600">اختر الفئة</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {categories.map((item) => {
                 const active = item.key === category;
                 return (
@@ -364,12 +453,11 @@ export default function AuthPage() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setCategory(item.key)}
-                    className={`focus-ring rounded-[16px] border px-3 py-2.5 text-right transition sm:px-4 ${
+                    className={`focus-ring rounded-[16px] border px-3 py-4 text-center font-extrabold transition ${
                       active ? 'border-brand-sky bg-brand-light text-brand-deep shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:border-sky-200 hover:bg-sky-50'
                     }`}
                   >
-                    <span className="block font-extrabold">{item.label}</span>
-                    <small className="mt-1 block text-[11px] text-slate-500">{item.status}</small>
+                    {item.label}
                   </button>
                 );
               })}
@@ -405,7 +493,7 @@ export default function AuthPage() {
             <form onSubmit={handleEmailSubmit} className="space-y-4">
               {mode === 'register' && (
                 <label className="block">
-                  <span className="mb-2 block text-sm font-bold text-slate-600">الاسم الكامل</span>
+                  <span className="mb-2 block text-sm font-bold text-slate-600">{category === 'radiology' ? 'اسم مركز الأشعة' : 'الاسم الكامل'}</span>
                   <input
                     value={fullName}
                     onChange={(event) => setFullName(event.target.value)}
@@ -419,9 +507,9 @@ export default function AuthPage() {
               )}
               {mode === 'register' && (
                 <label className="block">
-                  <span className="mb-2 block text-sm font-bold text-slate-600">الولاية (اختياري للتقارير والدليل)</span>
-                  <select value={wilaya} onChange={(event) => setWilaya(event.target.value)} autoComplete="address-level1" className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800">
-                    <option value="">اختر الولاية أو اتركها فارغة</option>
+                  <span className="mb-2 block text-sm font-bold text-slate-600">{category === 'radiology' ? 'ولاية مركز الأشعة' : 'الولاية (اختياري للتقارير والدليل)'}</span>
+                  <select value={wilaya} onChange={(event) => setWilaya(event.target.value)} autoComplete="address-level1" required={category === 'radiology'} className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800">
+                    <option value="">{category === 'radiology' ? 'اختر ولاية المركز' : 'اختر الولاية أو اتركها فارغة'}</option>
                     {algerianWilayas.map((item) => <option key={item} value={item}>{item}</option>)}
                   </select>
                 </label>
@@ -434,8 +522,17 @@ export default function AuthPage() {
                 <span className="mb-2 block text-sm font-bold text-slate-600">كلمة المرور</span>
                 <input value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800 placeholder:text-slate-400" type="password" required minLength={6} />
               </label>
+              {mode === 'register' && (
+                <label className="block">
+                  <span className="mb-2 block text-sm font-bold text-slate-600">تأكيد كلمة المرور</span>
+                  <input value={passwordConfirmation} onChange={(event) => setPasswordConfirmation(event.target.value)} autoComplete="new-password" aria-invalid={passwordConfirmation !== '' && passwordConfirmation !== password} className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800" type="password" required minLength={6} />
+                  {passwordConfirmation !== '' && passwordConfirmation !== password && (
+                    <span className="mt-1 block text-xs font-bold text-red-700">كلمتا المرور غير متطابقتين.</span>
+                  )}
+                </label>
+              )}
               <ConsentControl checked={consent} onChange={setConsent} />
-              {message && <FeedbackBox message={message} onAction={() => changeMode('login')} />}
+              {message && <FeedbackBox message={message} onAction={() => message.action === 'retry-provisioning' ? void retryRegistration() : changeMode('login')} disabled={isSubmitting} />}
               <button disabled={isSubmitting} type="submit" className="focus-ring w-full rounded-full bg-brand-dark px-6 py-3.5 text-base font-black text-white transition hover:-translate-y-0.5 hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-70">
                 {isSubmitting ? 'جارٍ المعالجة…' : mode === 'register' ? `إنشاء حساب ${selectedCategory.label}` : 'تسجيل الدخول'}
               </button>
@@ -454,15 +551,15 @@ export default function AuthPage() {
             <div className="space-y-4">
               {mode === 'register' && (
                 <label className="block">
-                  <span className="mb-2 block text-sm font-bold text-slate-600">الاسم الكامل</span>
+                  <span className="mb-2 block text-sm font-bold text-slate-600">{category === 'radiology' ? 'اسم مركز الأشعة' : 'الاسم الكامل'}</span>
                   <input value={fullName} onChange={(event) => setFullName(event.target.value)} autoComplete="name" className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800" type="text" maxLength={160} required />
                 </label>
               )}
               {mode === 'register' && (
                 <label className="block">
-                  <span className="mb-2 block text-sm font-bold text-slate-600">الولاية (اختياري للتقارير والدليل)</span>
-                  <select value={wilaya} onChange={(event) => setWilaya(event.target.value)} autoComplete="address-level1" className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800">
-                    <option value="">اختر الولاية أو اتركها فارغة</option>
+                  <span className="mb-2 block text-sm font-bold text-slate-600">{category === 'radiology' ? 'ولاية مركز الأشعة' : 'الولاية (اختياري للتقارير والدليل)'}</span>
+                  <select value={wilaya} onChange={(event) => setWilaya(event.target.value)} autoComplete="address-level1" required={category === 'radiology'} className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800">
+                    <option value="">{category === 'radiology' ? 'اختر ولاية المركز' : 'اختر الولاية أو اتركها فارغة'}</option>
                     {algerianWilayas.map((item) => <option key={item} value={item}>{item}</option>)}
                   </select>
                 </label>
@@ -487,12 +584,25 @@ export default function AuthPage() {
                   </button>
                 </>
               )}
-              {message && <FeedbackBox message={message} onAction={() => changeMode('login')} />}
+              {message && <FeedbackBox message={message} onAction={() => message.action === 'retry-provisioning' ? void retryRegistration() : changeMode('login')} disabled={isSubmitting} />}
               {category !== 'patient' && (
                 <Link href="/verification" className="focus-ring block rounded-[14px] border border-sky-100 bg-sky-50 px-4 py-3 text-center text-sm font-bold text-brand-dark transition hover:bg-sky-100">
                   إرسال أو متابعة مستند التحقق المهني
                 </Link>
               )}
+            </div>
+          )}
+          {recoveryUser && mode === 'register' && message?.action !== 'retry-provisioning' && (
+            <div className="mt-4 rounded-[15px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900" role="status">
+              <p>توجد جلسة تسجيل محفوظة دون ملف Doctor DZ. اختر الفئة وأدخل الاسم الكامل ووافق على سياسة الخصوصية، ثم أكمل الحساب دون إنشاء هوية جديدة.</p>
+              <button
+                type="button"
+                onClick={() => void retryRegistration()}
+                disabled={isSubmitting}
+                className="focus-ring mt-2 font-extrabold underline underline-offset-4 disabled:opacity-60"
+              >
+                {isSubmitting ? 'جارٍ إكمال الحساب…' : 'استكمال إنشاء ملف الحساب'}
+              </button>
             </div>
           )}
           <p className="mt-5 text-center text-xs leading-6 text-slate-500">
@@ -514,7 +624,7 @@ function ConsentControl({ checked, onChange }: { checked: boolean; onChange: (va
   );
 }
 
-function FeedbackBox({ message, onAction }: { message: Feedback; onAction: () => void }) {
+function FeedbackBox({ message, onAction, disabled = false }: { message: Feedback; onAction: () => void; disabled?: boolean }) {
   const color = message.type === 'success'
     ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
     : message.type === 'error'
@@ -526,6 +636,11 @@ function FeedbackBox({ message, onAction }: { message: Feedback; onAction: () =>
       {message.action === 'login' && (
         <button type="button" onClick={onAction} className="focus-ring mt-2 font-extrabold underline underline-offset-4">
           الانتقال إلى تسجيل الدخول
+        </button>
+      )}
+      {message.action === 'retry-provisioning' && (
+        <button type="button" onClick={onAction} disabled={disabled} className="focus-ring mt-2 font-extrabold underline underline-offset-4 disabled:opacity-60">
+          إعادة محاولة إكمال الحساب
         </button>
       )}
     </div>

@@ -1,263 +1,334 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import FadeContent from './components/fade-content';
 import LandingMotion from './landing-motion';
 import PublicBanners from './components/public-banners';
 
-const benefits = [
+const services = [
   {
-    title: 'تسجيل سريع',
-    text: 'إعداد حساب من خطوة واحدة مع اختيار الفئة المناسبة لطبيعة العمل أو الخدمة.',
-    image: '/feature-art/benefit-account.webp',
+    number: '01',
+    title: 'دليل الأطباء',
+    text: 'تعرّف على المهنيين الصحيين وابحث عن المسار المناسب لك.',
+    href: '/directory',
+    icon: 'doctor',
   },
   {
-    title: 'مراجعة موثوقة',
-    text: 'معلومات محدثة وآمنة لمرضى، أطباء، مختبرات، وصيدليات ضمن نفس النظام.',
-    image: '/feature-art/benefit-review.webp',
+    number: '02',
+    title: 'ملفك الطبي',
+    text: 'اجمع معلوماتك الصحية ووثائقك في مكان واحد واضح.',
+    href: '/medical-file',
+    icon: 'file',
   },
   {
-    title: 'خصوصية متقدمة',
-    text: 'تحكم واضح في الموافقة والهوية مع توثيق للسياسات والامتثال القانوني.',
-    image: '/feature-art/benefit-privacy.webp',
+    number: '03',
+    title: 'مشاركة آمنة',
+    text: 'اختر المعلومات والجهة والمدة قبل مشاركة أي تفصيل.',
+    href: '/privacy',
+    icon: 'shield',
+  },
+  {
+    number: '04',
+    title: 'المختبرات',
+    text: 'تابع طلبات التحاليل ونتائجها ضمن مسارك الصحي.',
+    href: '/lab',
+    icon: 'lab',
+  },
+  {
+    number: '05',
+    title: 'الصيدليات',
+    text: 'ابقَ على تواصل مع الصيدلية وخدماتها الرقمية.',
+    href: '/pharmacy/order',
+    icon: 'pharmacy',
+  },
+  {
+    number: '06',
+    title: 'خطط المنصة',
+    text: 'اكتشف الخيارات المتاحة للأفراد والمهنيين.',
+    href: '/plans',
+    icon: 'plans',
   },
 ];
 
-const stats = [
-  { value: '24/7', label: 'إشعارات وتحديثات' },
-  { value: '4', label: 'فئات أساسية' },
-  { value: '100%', label: 'تجربة عربية' },
+const steps = [
+  { number: '01', title: 'أنشئ حسابك', text: 'ابدأ بملف يناسب دورك واحتياجاتك.' },
+  { number: '02', title: 'اختر ما تشاركه', text: 'أنت تحدد المعلومات والجهة والمدة.' },
+  { number: '03', title: 'تابع مسارك', text: 'اجمع الخطوات الصحية في تجربة أوضح.' },
 ];
+
+const careTeam = [
+  {
+    title: 'الأطباء',
+    text: 'مساحة عملية لمتابعة ما يشاركه المريض من معلومات.',
+    image: '/female-doctor.jpg',
+    alt: 'صورة توضيحية لمهنيّة صحية تحمل جهازاً لوحياً',
+    href: '/doctor/share',
+    className: 'doctor',
+  },
+  {
+    title: 'المختبرات',
+    text: 'طلبات ونتائج مرتبطة بصاحبها وبموافقته.',
+    image: '/healthcare-team.jpg',
+    alt: 'صورة توضيحية لفريق صحي يعمل معاً',
+    href: '/lab',
+    className: 'lab',
+  },
+  {
+    title: 'الصيدليات',
+    text: 'خدمات صيدلانية ضمن منظومة رعاية مترابطة.',
+    image: '/doctor-portrait.jpg',
+    alt: 'صورة توضيحية لمهني صحي يحمل جهازاً لوحياً',
+    href: '/pharmacy',
+    className: 'pharmacy',
+  },
+];
+
+const principles = [
+  { number: '01', title: 'قرارك بيدك', text: 'أنت تحدد ما تشاركه، ومع من، ولأي مدة.' },
+  { number: '02', title: 'تجربة عربية', text: 'معلومات واضحة وتجربة مصممة لتكون أقرب إليك.' },
+  { number: '03', title: 'خطوات متصلة', text: 'مكان واحد يساعدك على متابعة تفاصيل الرعاية.' },
+];
+
+function ServiceIcon({ name }: { name: string }) {
+  const paths: Record<string, React.ReactNode> = {
+    doctor: <><path d="M12 3v18M3 12h18" /><circle cx="12" cy="12" r="9" /></>,
+    file: <><path d="M7 3h7l5 5v13H7z" /><path d="M14 3v6h6M10 14h6M10 18h6" /></>,
+    shield: <><path d="M12 3 20 6v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6z" /><path d="m8.5 12 2.2 2.2 4.8-4.8" /></>,
+    lab: <><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3" /><path d="M8 15h8" /></>,
+    pharmacy: <><path d="M12 4v16M4 12h16" /><rect x="3" y="3" width="18" height="18" rx="6" /></>,
+    plans: <><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 13 9 5 9-5" /></>,
+  };
+
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {paths[name]}
+    </svg>
+  );
+}
+
+function Brand() {
+  return (
+    <Link href="/" className="cx-brand" aria-label="Doctor DZ الرئيسية">
+      <span className="cx-brand-mark" aria-hidden="true">+</span>
+      <span className="cx-brand-name"><strong>Doctor DZ</strong><small>صحتك أقرب</small></span>
+    </Link>
+  );
+}
 
 export default function HomePage() {
   return (
-    <main data-landing-page className="min-h-screen pb-16 text-brand-dark">
+    <main data-landing-page className="dz-landing cx-film">
       <LandingMotion />
-      <header className="section-shell pt-6">
-        <nav className="soft-card flex items-center justify-between rounded-[28px] px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-dark text-lg font-black text-white shadow-soft">
-              DZ
-            </div>
-            <div>
-              <p className="text-lg font-extrabold">Doctor DZ</p>
-              <p className="text-[10px] font-medium text-slate-500">طبيعة ذكية، رعاية مريحة</p>
-            </div>
+      <div className="cx-grain" aria-hidden="true" />
+
+      <header className="cx-header">
+        <nav className="cx-nav" aria-label="التنقل الرئيسي">
+          <Brand />
+
+          <div className="cx-nav-links">
+            <Link href="#services">الخدمات</Link>
+            <Link href="#how-it-works">كيف تعمل؟</Link>
+            <Link href="#care-team">للمهنيين</Link>
+            <Link href="/directory">دليل الأطباء</Link>
           </div>
-          <div className="hidden items-center gap-8 text-sm font-semibold text-slate-600 md:flex">
-            <Link className="transition hover:text-brand-dark" href="#how-it-helps">كيف يساعدنا</Link>
-            <Link className="transition hover:text-brand-dark" href="#privacy">الخصوصية</Link>
-            <Link className="transition hover:text-brand-dark" href="/directory">الدليل المهني</Link>
-            <Link className="transition hover:text-brand-dark" href="/plans">الاشتراكات</Link>
-            <Link className="transition hover:text-brand-dark" href="/auth">تسجيل الدخول</Link>
+
+          <div className="cx-nav-actions">
+            <Link href="/auth" className="cx-login">تسجيل الدخول</Link>
+            <Link href="/auth" className="cx-btn cx-btn-primary cx-btn-small">ابدأ الآن <span aria-hidden="true">←</span></Link>
           </div>
-          <Link
-            href="/auth"
-            className="focus-ring inline-flex items-center justify-center rounded-full bg-brand-dark px-5 py-2.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-brand-deep"
-          >
-            ابدأ الآن
-          </Link>
+        </nav>
+        <nav className="cx-mobile-nav" aria-label="التنقل المختصر">
+          <Link href="#services">الخدمات</Link>
+          <Link href="#how-it-works">كيف تعمل؟</Link>
+          <Link href="/directory">الدليل</Link>
+          <Link href="/plans">الخطط</Link>
+          <Link href="/privacy">الخصوصية</Link>
         </nav>
       </header>
 
-      <PublicBanners />
+      <div className="cx-banners">
+        <PublicBanners />
+      </div>
 
-      <section className="section-shell pt-10 md:pt-16">
-        <div className="grid items-center gap-8 lg:grid-cols-[1.15fr_0.85fr]">
-          <div data-motion="hero-copy" className="space-y-6">
-            <span className="kicker">
-              <span className="kicker-dot" />
-              منصة صحية جزائرية موجهة للثقة
-            </span>
-            <div className="space-y-4">
-              <h1 className="text-balance text-4xl font-black leading-[1.2] text-brand-deep lg:text-6xl">
-                رعاية صحية أكثر سلاسة لكل من المرضى والأطباء والمختبرات والصيدليات.
-              </h1>
-              <p className="max-w-xl text-lg leading-8 text-slate-600">
-                نراعي تجربة المستخدم في الجزائر من خلال منصة عربية أولاً، جاهزة للوصول الآمن والاحترافية في إدارة المواعيد، التواصل، ومتابعة الحالة الصحية.
-              </p>
+      <section className="cx-hero" aria-labelledby="hero-title">
+        <div className="cx-hero-frame">
+          <div className="cx-hero-media" data-parallax="hero">
+            <div className="cx-hero-plate">
+              <video
+                className="cx-hero-video"
+                src="/hero-consultation.mp4"
+                poster="/hero-consultation-poster.jpg"
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="metadata"
+                aria-label="استشارة طبية منزلية، مشهد توضيحي وليس لموظفي Doctor DZ"
+              />
             </div>
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <Link
-                href="/auth"
-                className="focus-ring inline-flex items-center justify-center rounded-full bg-brand-sky px-6 py-3 text-base font-bold text-brand-deep transition hover:-translate-y-0.5 hover:bg-[#78d3fd]"
-              >
-                إنشاء حساب جديد
-              </Link>
-              <Link
-                href="/privacy"
-                className="focus-ring inline-flex items-center justify-center rounded-full border border-sky-300 bg-white px-6 py-3 text-base font-bold text-brand-dark transition hover:border-sky-400 hover:bg-sky-50"
-              >
-                قراءة سياسة الخصوصية
-              </Link>
+            <span className="cx-grade cx-grade-hero" aria-hidden="true" />
+          </div>
+          <span className="cx-hero-scrim" aria-hidden="true" />
+
+
+          <div data-motion="hero-copy" className="cx-hero-copy">
+            <p className="cx-eyebrow"><span aria-hidden="true" />الرعاية الصحية، بطريقة أقرب إليك</p>
+            <h1 id="hero-title">
+              <span className="cx-line"><span data-motion="hero-line">صحتك لها</span></span>{' '}
+              <span className="cx-line"><span data-motion="hero-line"><em>مسار أوضح.</em></span></span>
+            </h1>
+            <p className="cx-lead">
+              منصة صحية تجمع ملفك، ومواعيدك، والمهنيين الذين تختارهم — لتكون تفاصيل الرعاية أسهل في المتابعة.
+            </p>
+            <div className="cx-actions">
+              <Link href="/auth" className="cx-btn cx-btn-primary">أنشئ حسابك <span aria-hidden="true">←</span></Link>
+              <Link href="/directory" className="cx-btn cx-btn-ghost">استكشف الدليل <span aria-hidden="true">↗</span></Link>
             </div>
-            <div className="grid max-w-md grid-cols-3 gap-3 pt-3">
-              {stats.map((item) => (
-                <div key={item.label} className="rounded-2xl border border-sky-100 bg-white/80 px-3 py-4 text-center shadow-sm">
-                  <p className="text-2xl font-black text-brand-deep">{item.value}</p>
-                  <p className="mt-1 text-[11px] leading-5 text-slate-500">{item.label}</p>
-                </div>
-              ))}
-            </div>
+            <ul className="cx-trust-strip" aria-label="مزايا المنصة">
+              <li><i aria-hidden="true">✓</i>بالعربية</li>
+              <li><i aria-hidden="true">✓</i>موافقتك أولاً</li>
+              <li><i aria-hidden="true">✓</i>رعاية مترابطة</li>
+            </ul>
           </div>
 
-          <div data-motion="hero-visual" className="landing-hero-visual relative flex justify-center">
-            <div aria-hidden="true" className="landing-hero-seal">
-              <span className="landing-hero-seal-mark">DZ</span>
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
+          <article data-motion="hero-visual" className="cx-next-card" aria-label="خطوتك القادمة">
+            <div className="cx-next-top">
+              <span className="cx-live-dot" aria-hidden="true" />
+              <span>خطوتك القادمة</span>
+              <b>اليوم</b>
             </div>
-            <div className="landing-hero-frame soft-card relative w-full max-w-[520px] overflow-hidden rounded-[32px] p-3">
-              <div className="absolute inset-0 bg-gradient-to-br from-sky-100 via-transparent to-[#d8effc]" />
-              <FadeContent className="relative rounded-[28px] bg-white/70 p-4">
-                <Image
-                  src="/hero-health.svg"
-                  alt="رسم توضيحي لمدينة طبية ودعم صحي"
-                  width={760}
-                  height={620}
-                  priority
-                  className="h-auto w-full rounded-[22px]"
-                />
-              </FadeContent>
+            <div className="cx-next-content">
+              <div className="cx-next-avatar">
+                <Image src="/female-doctor.jpg" alt="" width={96} height={96} />
+              </div>
+              <p><strong>ملفك الصحي</strong><span>مساحتك الخاصة لمتابعة الرعاية</span></p>
+              <span className="cx-next-arrow" aria-hidden="true">←</span>
             </div>
-          </div>
+            <div className="cx-next-progress" aria-hidden="true"><span /></div>
+            <small>ابدأ بإضافة أول معلومة</small>
+          </article>
         </div>
+
       </section>
 
-      <section id="how-it-helps" className="section-shell pt-20">
-        <div data-motion="reveal" className="landing-section-heading mb-8 text-center">
-          <span className="kicker">كيف يساعدنا</span>
-          <h2 className="mt-5 text-balance text-3xl font-black text-brand-deep md:text-5xl">
-            نظام صحي مصمم ليعزز الثقة، السرعة، والراحة.
-          </h2>
+      <section id="services" className="cx-section cx-services" aria-labelledby="services-title">
+        <div data-motion="reveal" className="cx-heading cx-heading-split">
+          <div>
+            <p className="cx-kicker"><span className="cx-mono">02</span> رعاية متكاملة تبدأ من هنا</p>
+            <h2 id="services-title">كل ما تحتاجه<br />لصحة <em>أكثر ترابطاً.</em></h2>
+          </div>
+          <p>من ملفك الطبي إلى التواصل مع المهنيين، اكتشف خدمات تساعدك على ترتيب رحلتك الصحية.</p>
         </div>
-        <div data-motion="reveal-group" className="grid gap-5 md:grid-cols-3">
-          {benefits.map((benefit) => (
-            <article key={benefit.title} className="soft-card rounded-[28px] p-6 transition hover:-translate-y-1 hover:shadow-soft">
-              <Image
-                src={benefit.image}
-                alt=""
-                aria-hidden="true"
-                width={480}
-                height={320}
-                sizes="(max-width: 767px) 100vw, 33vw"
-                className="mb-4 h-32 w-full object-contain"
-              />
-              <h3 className="text-2xl font-extrabold text-brand-deep">{benefit.title}</h3>
-              <p className="mt-3 text-base leading-8 text-slate-600">{benefit.text}</p>
-            </article>
+
+        <div data-motion="reveal-group" className="cx-service-grid">
+          {services.map((service) => (
+            <Link key={service.number} href={service.href} className="cx-service">
+              <span className="cx-service-number">{service.number}</span>
+              <span className="cx-service-icon"><ServiceIcon name={service.icon} /></span>
+              <h3>{service.title}</h3>
+              <p>{service.text}</p>
+              <span className="cx-service-link" aria-hidden="true">←</span>
+            </Link>
           ))}
         </div>
       </section>
 
-      <section id="service-portals" className="section-shell pt-20">
-        <div data-motion="reveal" className="landing-section-heading mb-8 text-center">
-          <span className="kicker">بوابات المنصة</span>
-          <h2 className="mt-5 text-balance text-3xl font-black text-brand-deep md:text-4xl">
-            مساحة آمنة لكل دور في الرعاية.
-          </h2>
-          <p className="mx-auto mt-3 max-w-2xl leading-7 text-slate-600">
-            لا تُفتح كل مساحة إلا للحساب المناسب بعد تسجيل الدخول والتحقق من الصلاحية.
-          </p>
-        </div>
-        <div data-motion="reveal-group" className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <Link href="/medical-file" className="landing-role-card soft-card focus-ring rounded-[24px] p-6 transition hover:shadow-soft">
-            <Image src="/feature-art/patient-record.webp" alt="" aria-hidden="true" width={480} height={320} sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 25vw" className="landing-role-art mb-3 h-28 w-full object-contain md:h-32" />
-            <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-100 text-brand-dark">
-                <svg viewBox="0 0 24 24" fill="none" className="h-6 w-6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="9" cy="8" r="3.25" />
-                  <path d="M3.5 20v-1.25a5.5 5.5 0 0 1 5.5-5.5h0a5.5 5.5 0 0 1 5.5 5.5V20" />
-                  <path d="M18 6.5v5M15.5 9h5" />
-                </svg>
-              </span>
-              <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-800">حساب المريض</span>
+      <section id="how-it-works" className="cx-section cx-process" aria-labelledby="process-title">
+        <figure className="cx-process-frame">
+          <div className="cx-process-window">
+            <div className="cx-process-media" data-parallax="frame">
+              <Image src="/doctor-portrait.jpg" alt="" fill sizes="(max-width: 860px) 100vw, 46vw" />
+              <span className="cx-grade" aria-hidden="true" />
             </div>
-            <h3 className="mt-4 text-xl font-black text-brand-deep">الملف الطبي للمريض</h3>
-            <p className="mt-2 text-sm leading-6 text-slate-600">راجع النتائج، أدر موافقات المختبر، وشارك ما تختاره مع طبيب.</p>
-          </Link>
-          <Link href="/lab" className="landing-role-card soft-card focus-ring rounded-[24px] p-6 transition hover:shadow-soft">
-            <Image src="/feature-art/lab-intake.webp" alt="" aria-hidden="true" width={480} height={320} sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 25vw" className="landing-role-art mb-3 h-28 w-full object-contain md:h-32" />
-            <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-2xl bg-teal-50 text-teal-800">
-                <svg viewBox="0 0 24 24" fill="none" className="h-6 w-6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 3h6M10 3v6.5l-5.2 8.2A2.2 2.2 0 0 0 6.65 21h10.7a2.2 2.2 0 0 0 1.85-3.3L14 9.5V3" />
-                  <path d="M7.8 15h8.4M9 12.5h6" />
-                </svg>
-              </span>
-              <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-800">للمختبر</span>
-            </div>
-            <h3 className="mt-4 text-xl font-black text-brand-deep">استقبال المختبر</h3>
-            <p className="mt-2 text-sm leading-6 text-slate-600">أرسل نتيجة منظمة أو تقريراً خاصاً بعد موافقة المريض.</p>
-          </Link>
-          <Link href="/doctor/share" className="landing-role-card soft-card focus-ring rounded-[24px] p-6 transition hover:shadow-soft">
-            <Image src="/feature-art/doctor-results.webp" alt="" aria-hidden="true" width={480} height={320} sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 25vw" className="landing-role-art mb-3 h-28 w-full object-contain md:h-32" />
-            <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-800">
-                <svg viewBox="0 0 24 24" fill="none" className="h-6 w-6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M6 4v5a4 4 0 0 0 8 0V4M6 4h3M14 4h3v2" />
-                  <path d="M17 6v8a4 4 0 0 1-4 4h-1" />
-                  <circle cx="10" cy="18" r="2" />
-                  <path d="M6 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0ZM20 6a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z" />
-                </svg>
-              </span>
-              <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-800">حساب الطبيب</span>
-            </div>
-            <h3 className="mt-4 text-xl font-black text-brand-deep">عرض مشاركة الطبيب</h3>
-            <p className="mt-2 text-sm leading-6 text-slate-600">اطّلع على النتائج التي اختار المريض مشاركتها ضمن الإذن المحدد.</p>
-          </Link>
-          <Link href="/auth" className="landing-role-card soft-card focus-ring rounded-[24px] p-6 transition hover:shadow-soft">
-            <Image src="/feature-art/pharmacy.webp" alt="" aria-hidden="true" width={480} height={320} sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 25vw" className="landing-role-art mb-3 h-28 w-full object-contain md:h-32" />
-            <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-800">للصيدلية</span>
-            <h3 className="mt-4 text-xl font-black text-brand-deep">مساحة الصيدلية</h3>
-            <p className="mt-2 text-sm leading-6 text-slate-600">سجّل الدخول أو أنشئ حساباً لفئة الصيدلية من بوابة الحسابات المهنية.</p>
-          </Link>
+          </div>
+          <figcaption>بخطوات بسيطة <span aria-hidden="true">—</span> الرعاية تبدأ من قرارك.</figcaption>
+        </figure>
+        <div className="cx-process-copy">
+          <div data-motion="reveal" className="cx-heading">
+            <p className="cx-kicker"><span className="cx-mono">03</span> بداية سهلة، وخيارات واضحة</p>
+            <h2 id="process-title">الرعاية تبدأ<br />بـ <em>خطوة منك.</em></h2>
+          </div>
+          <ol data-motion="reveal-group" className="cx-chapters">
+            {steps.map((step) => (
+              <li key={step.number}>
+                <span className="cx-chapter-label">فصل <b className="cx-mono">{step.number}</b></span>
+                <div><h3>{step.title}</h3><p>{step.text}</p></div>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
-      <section id="privacy" className="section-shell pt-20">
-        <div data-motion="reveal" className="soft-card rounded-[32px] p-6 md:p-10">
-          <div className="grid gap-6 md:grid-cols-[1.2fr_0.8fr] md:items-center">
-            <div>
-              <span className="kicker">الخصوصية والامتثال</span>
-              <h3 className="mt-4 text-balance text-3xl font-black text-brand-deep md:text-4xl">
-                كل حساب يتطلب موافقة واضحة وحق وصول منظم.
-              </h3>
-              <p className="mt-4 max-w-xl text-lg leading-8 text-slate-600">
-                نجعل من الشفافية جزءًا أساسيًا من تجربة المستخدم: سياسات خصوصية واضحة، تفعيل حسابات متدرج حسب الفئة، وإشعارات مناسبة قبل أي مشاركة معلومات شخصية.
-              </p>
-            </div>
-            <div className="rounded-[28px] bg-gradient-to-br from-brand-light via-white to-sky-50 p-6">
-              <ul className="space-y-4 text-sm font-medium text-slate-700">
-                <li className="flex items-start gap-3">
-                  <span className="mt-1 inline-block h-2.5 w-2.5 rounded-full bg-brand-sky" />
-                  الموافقة قبل التعامل مع البيانات الطبية.
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="mt-1 inline-block h-2.5 w-2.5 rounded-full bg-brand-sky" />
-                  الوصول محصور للهوية الصحيحة فقط.
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="mt-1 inline-block h-2.5 w-2.5 rounded-full bg-brand-sky" />
-                  مراجعة قانونية في الجزائر ضمن إطار 18-07.
-                </li>
-              </ul>
-            </div>
+      <section id="care-team" className="cx-section cx-team" aria-labelledby="team-title">
+        <div data-motion="reveal" className="cx-heading cx-heading-row">
+          <div>
+            <p className="cx-kicker"><span className="cx-mono">04</span> لكل فرد في منظومة الرعاية</p>
+            <h2 id="team-title">معاً، تصير الصورة <em>أوضح.</em></h2>
+          </div>
+          <Link href="/directory" className="cx-text-link">تعرّف على الدليل <span aria-hidden="true">←</span></Link>
+        </div>
+
+        <div data-motion="reveal-group" className="cx-team-grid">
+          {careTeam.map((member, index) => (
+            <Link key={member.title} href={member.href} className={`cx-still cx-still-${member.className}`}>
+              <div className="cx-still-media">
+                <Image src={member.image} alt={member.alt} fill sizes="(max-width: 860px) 100vw, 33vw" />
+                <span className="cx-grade" aria-hidden="true" />
+                <span className="cx-still-index cx-mono" aria-hidden="true">0{index + 1}</span>
+                <span className="cx-still-arrow" aria-hidden="true">↗</span>
+              </div>
+              <div className="cx-still-credit"><h3>{member.title}</h3><p>{member.text}</p></div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="cx-trust" aria-label="أساس الرعاية الرقمية">
+        <div className="cx-trust-media" data-parallax="band" aria-hidden="true">
+          <Image src="/healthcare-team.jpg" alt="" fill sizes="100vw" />
+          <span className="cx-grade" />
+        </div>
+        <div className="cx-trust-inner">
+          <div data-motion="reveal" className="cx-trust-intro">
+            <p className="cx-kicker"><span className="cx-mono">05</span> نضع الإنسان في قلب التجربة</p>
+            <h2>تقنية صحية،<br /><em>بروح إنسانية.</em></h2>
+          </div>
+          <div data-motion="reveal-group" className="cx-principles">
+            {principles.map((item) => (
+              <article key={item.number}>
+                <span className="cx-mono">{item.number}</span>
+                <h3>{item.title}</h3>
+                <p>{item.text}</p>
+              </article>
+            ))}
           </div>
         </div>
       </section>
 
-      <footer className="section-shell pt-20">
-        <div className="flex flex-col gap-4 border-t border-sky-100 py-8 text-sm text-slate-600 md:flex-row md:items-center md:justify-between">
-          <div className="font-bold text-brand-dark">Doctor DZ</div>
-          <div>© 2026 منصة صحية عربية موجهة للثقة والسرية.</div>
-          <div className="grid grid-cols-2 gap-x-5 gap-y-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
-            <Link href="/directory" className="hover:text-brand-dark">الدليل المهني</Link>
-            <Link href="/plans" className="hover:text-brand-dark">الاشتراكات</Link>
-            <Link href="/privacy" className="hover:text-brand-dark">سياسة الخصوصية</Link>
-            <Link href="/auth" className="hover:text-brand-dark">الحساب</Link>
-            <Link href="/admin" className="hover:text-brand-dark">لوحة الإدارة</Link>
+      <section className="cx-closing" aria-label="ابدأ استخدام المنصة">
+        <div className="cx-closing-media" aria-hidden="true">
+          <Image src="/doctor-consultation.jpg" alt="" fill sizes="100vw" />
+        </div>
+        <div data-motion="reveal" className="cx-closing-copy">
+          <p className="cx-kicker cx-kicker-center">خطوتك الصحية تبدأ اليوم</p>
+          <h2>خلّ رحلتك الصحية<br /><em>أبسط وأقرب.</em></h2>
+          <div className="cx-closing-actions">
+            <Link href="/auth" className="cx-btn cx-btn-primary">ابدأ رحلتك <span aria-hidden="true">←</span></Link>
+            <Link href="/privacy" className="cx-closing-link">اطّلع على الخصوصية أولاً</Link>
           </div>
+          <p className="cx-credit-line" aria-hidden="true"><span>صحتك أولويتنا</span><i /><span className="cx-mono">DOCTOR DZ</span></p>
+        </div>
+      </section>
+
+      <footer className="cx-footer">
+        <div className="cx-footer-inner">
+          <Brand />
+          <p>© 2026 Doctor DZ</p>
+          <nav aria-label="روابط التذييل">
+            <Link href="/directory">الدليل المهني</Link>
+            <Link href="/plans">الخطط</Link>
+            <Link href="/privacy">الخصوصية</Link>
+            <Link href="/auth">الحساب</Link>
+            <Link href="/admin">لوحة الإدارة</Link>
+          </nav>
         </div>
       </footer>
     </main>

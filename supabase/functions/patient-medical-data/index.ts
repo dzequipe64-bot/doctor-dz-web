@@ -13,6 +13,16 @@ const rpcByAction: Record<string, string> = {
   configure_reminder: 'configure_patient_medication_reminder',
   issue_authorization: 'create_patient_medication_authorization',
   revoke_authorization: 'revoke_patient_prescription_authorization',
+  issue_workspace_consent: 'create_doctor_patient_consent',
+  revoke_workspace_consent: 'revoke_doctor_patient_consent',
+  issue_referral_consent: 'create_doctor_referral_consent',
+  list_referral_consents: 'get_patient_doctor_referral_consents',
+  revoke_referral_consent: 'revoke_patient_doctor_referral_consent',
+  start_conversation: 'start_doctor_conversation',
+  list_conversations: 'get_patient_doctor_conversations',
+  get_messages: 'get_doctor_patient_messages',
+  send_message: 'send_doctor_patient_message',
+  close_conversation: 'close_doctor_patient_conversation',
 };
 
 async function handler(request: Request) {

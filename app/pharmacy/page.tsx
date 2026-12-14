@@ -9,91 +9,97 @@ type InventoryItem = {
   id: string;
   name: string;
   category: string;
+  dci: string;
+  active_ingredient: string;
+  concentration: string;
+  dosage_form: string;
+  package_size: string;
+  manufacturer: string;
+  barcode: string;
+  legal_category: string;
   stock_quantity: number;
   price_dzd: number;
+  purchase_price_dzd: number;
+  minimum_stock: number;
+  maximum_stock: number;
+  storage_location: string;
   active: boolean;
+  archived_at: string | null;
   updated_at: string;
 };
-type OrderLine = { id: string; name_snapshot: string; quantity: number; unit_price_dzd: number };
-type Order = {
-  id: string;
-  patient_name: string;
-  status: string;
-  delivery_method: 'pickup' | 'delivery';
-  delivery_address: string | null;
-  delivery_contact_phone: string | null;
-  total_dzd: number;
-  created_at: string;
-  items: OrderLine[];
+
+type PharmacyProfile = {
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  wilaya: string | null;
+  municipality: string | null;
+  pharmacy_address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  pharmacy_responsible_name: string | null;
+  pharmacy_license_number: string | null;
+  pharmacy_license_type: string | null;
+  pharmacy_working_hours: string | null;
+  pharmacy_on_call_hours: string | null;
+  directory_visible: boolean;
 };
-type Activity = { id: string; event_type: string; quantity_delta: number; note: string; item_name: string; created_at: string };
+
 type Dashboard = {
-  counts: { active_inventory: number; active_orders: number; low_stock: number };
+  counts: { active_inventory: number; low_stock: number };
   inventory: InventoryItem[];
-  orders: Order[];
-  activity: Activity[];
+  profile: PharmacyProfile;
 };
-type InventoryDraft = { id?: string; name: string; category: string; stock_quantity: string; price_dzd: string; active: boolean };
-
-function messageOf(error: unknown) {
-  return error instanceof Error ? error.message : 'تعذر إتمام العملية. حاول مجدداً.';
-}
-
-function money(value: number) {
-  return `${new Intl.NumberFormat('ar-DZ').format(value)} دج`;
-}
 
 function formatTime(value: string) {
-  return new Intl.DateTimeFormat('ar-DZ', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+  return new Intl.DateTimeFormat('ar-DZ-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 }
 
 async function callPharmacy(user: NonNullable<ReturnType<typeof useVerifiedProfile>['user']>, body: Record<string, unknown>) {
   const { data, error } = await invokeFirebaseFunction(user, 'pharmacy-operations', { body });
   if (error) {
-    let detail = error.message;
+    const status = typeof error.context === 'object' && error.context !== null && 'status' in error.context
+      ? Number(error.context.status)
+      : 0;
     if (error.context instanceof Response) {
       try {
         const payload = await error.context.json() as { error?: string };
-        detail = payload.error ?? detail;
-      } catch {
-        // Preserve the original invocation error for non-JSON responses.
+        if (payload.error) throw new Error(payload.error);
+      } catch (caught) {
+        if (caught instanceof Error) throw caught;
       }
     }
-    throw new Error(detail);
+    if (status === 401) throw new Error('انتهت جلسة الصيدلية أو تعذر التحقق منها. سجّل الدخول مجدداً.');
+    if (status === 403) throw new Error('حساب الصيدلية غير معتمد لهذه العملية.');
+    if (status === 404) throw new Error('خدمة الصيدلية غير منشورة حالياً. يلزم نشر pharmacy-operations على Supabase.');
+    if (status >= 500) throw new Error('خدمة الصيدلية متاحة جزئياً وتعذر إكمال الطلب الآن. حاول مرة أخرى.');
+    throw new Error(error.message === 'Failed to send a request to the Edge Function'
+      ? 'تعذر الاتصال بخدمة الصيدلية. تحقق من الاتصال ثم أعد تحميل الصفحة.'
+      : error.message);
   }
   if (data?.error) throw new Error(String(data.error));
   return data;
 }
 
-const statusNames: Record<string, string> = {
-  pending: 'بانتظار التأكيد',
-  accepted: 'قيد التحضير',
-  ready: 'جاهز للاستلام',
-  out_for_delivery: 'خرج للتوصيل',
-  completed: 'مكتمل',
-  canceled: 'ملغى',
-};
-
-const emptyDraft: InventoryDraft = { name: '', category: '', stock_quantity: '0', price_dzd: '', active: true };
-
 export default function PharmacyPage() {
   const auth = useVerifiedProfile('pharmacy');
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
-  const [draft, setDraft] = useState<InventoryDraft>(emptyDraft);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [editing, setEditing] = useState<InventoryItem | null>(null);
+  const [activeTab, setActiveTab] = useState<'overview' | 'catalog' | 'profile'>('overview');
 
   const loadDashboard = useCallback(async () => {
     if (!auth.user || !auth.profile) return;
     setLoading(true);
     setError('');
     try {
-      const data = await callPharmacy(auth.user, { action: 'dashboard' });
-      setDashboard(data as Dashboard);
+      const data = await callPharmacy(auth.user, { action: 'dashboard' }) as Dashboard;
+      setDashboard(data);
     } catch (caught) {
-      setError(messageOf(caught));
+      setError(caught instanceof Error ? caught.message : 'تعذر تحميل لوحة الصيدلية.');
     } finally {
       setLoading(false);
     }
@@ -101,157 +107,236 @@ export default function PharmacyPage() {
 
   useEffect(() => { void loadDashboard(); }, [loadDashboard]);
 
-  async function saveInventory(event: React.FormEvent<HTMLFormElement>) {
+  async function saveProduct(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!auth.user) return;
-    setBusy('inventory');
+    setBusy('product');
     setError('');
     setNotice('');
     const form = new FormData(event.currentTarget);
-    const body = {
-      action: 'save-inventory',
-      inventory_id: draft.id,
-      name: String(form.get('name') ?? '').trim(),
-      category: String(form.get('category') ?? '').trim(),
-      stock_quantity: Number(form.get('stock_quantity')),
-      price_dzd: Number(form.get('price_dzd')),
-      active: form.get('active') === 'on',
-    };
     try {
-      await callPharmacy(auth.user, body);
-      setDraft(emptyDraft);
-      setNotice(draft.id ? 'تم تحديث الصنف وتسجيل حركة المخزون.' : 'تمت إضافة الصنف إلى مخزون صيدليتك.');
+      await callPharmacy(auth.user, {
+        action: 'save-product',
+        inventory_id: editing?.id ?? null,
+        name: String(form.get('name') ?? ''),
+        category: String(form.get('category') ?? ''),
+        dci: String(form.get('dci') ?? ''),
+        active_ingredient: String(form.get('active_ingredient') ?? ''),
+        concentration: String(form.get('concentration') ?? ''),
+        dosage_form: String(form.get('dosage_form') ?? ''),
+        package_size: String(form.get('package_size') ?? ''),
+        manufacturer: String(form.get('manufacturer') ?? ''),
+        barcode: String(form.get('barcode') ?? ''),
+        purchase_price_dzd: editing?.purchase_price_dzd ?? 0,
+        sale_price_dzd: editing?.price_dzd ?? 1,
+        minimum_stock: Number(form.get('minimum_stock')),
+        maximum_stock: Number(form.get('maximum_stock')),
+        storage_location: String(form.get('storage_location') ?? ''),
+        legal_category: String(form.get('legal_category') ?? ''),
+        active: form.get('active') === 'on',
+      });
+      setEditing(null);
+      setNotice(editing ? 'تم تحديث بيانات الدواء.' : 'تمت إضافة الدواء إلى الكتالوج العام.');
       await loadDashboard();
     } catch (caught) {
-      setError(messageOf(caught));
+      setError(caught instanceof Error ? caught.message : 'تعذر حفظ الدواء.');
     } finally {
       setBusy('');
     }
   }
 
-  async function updateOrder(order: Order, status: string) {
-    if (!auth.user) return;
-    const actionText = status === 'canceled' ? 'إلغاء الطلب وإعادة الكمية إلى المخزون؟' : `تغيير حالة الطلب إلى «${statusNames[status]}»؟`;
-    if (!window.confirm(actionText)) return;
-    setBusy(order.id);
+  async function archiveProduct(item: InventoryItem) {
+    if (!auth.user || !window.confirm(`أرشفة «${item.name}» دون حذف سجله؟`)) return;
+    setBusy(item.id);
     setError('');
     setNotice('');
     try {
-      await callPharmacy(auth.user, { action: 'update-order', order_id: order.id, status });
-      setNotice('تم تحديث حالة الطلب وتسجيل الإجراء.');
+      await callPharmacy(auth.user, { action: 'archive-product', inventory_id: item.id });
+      setNotice('تمت أرشفة الدواء وإزالته من البحث العام.');
       await loadDashboard();
     } catch (caught) {
-      setError(messageOf(caught));
+      setError(caught instanceof Error ? caught.message : 'تعذر أرشفة الدواء.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function updateAvailability(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!auth.user) return;
+    const form = new FormData(event.currentTarget);
+    const inventoryId = String(form.get('inventory_id') ?? '');
+    setBusy(`quantity-${inventoryId}`);
+    setError('');
+    setNotice('');
+    try {
+      await callPharmacy(auth.user, {
+        action: 'update-availability',
+        inventory_id: inventoryId,
+        quantity: Number(form.get('physical_quantity')),
+      });
+      setNotice('تم تحديث كمية التوفر.');
+      await loadDashboard();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'تعذر تحديث كمية التوفر.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!auth.user) return;
+    setBusy('profile');
+    setError('');
+    setNotice('');
+    const form = new FormData(event.currentTarget);
+    try {
+      await callPharmacy(auth.user, {
+        action: 'save-profile',
+        full_name: String(form.get('full_name') ?? ''),
+        responsible_name: String(form.get('responsible_name') ?? ''),
+        phone: String(form.get('phone') ?? ''),
+        email: String(form.get('email') ?? ''),
+        wilaya: String(form.get('wilaya') ?? ''),
+        municipality: String(form.get('municipality') ?? ''),
+        address: String(form.get('address') ?? ''),
+        latitude: form.get('latitude') ? Number(form.get('latitude')) : null,
+        longitude: form.get('longitude') ? Number(form.get('longitude')) : null,
+        license_number: String(form.get('license_number') ?? ''),
+        license_type: String(form.get('license_type') ?? ''),
+        working_hours: String(form.get('working_hours') ?? ''),
+        on_call_hours: String(form.get('on_call_hours') ?? ''),
+        directory_visible: form.get('directory_visible') === 'on',
+      });
+      setNotice('تم حفظ الملف العام وإعدادات الظهور.');
+      await loadDashboard();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'تعذر حفظ الملف العام.');
     } finally {
       setBusy('');
     }
   }
 
   const inventory = dashboard?.inventory ?? [];
-  const orders = dashboard?.orders ?? [];
+  const activeInventory = inventory.filter((item) => item.active && item.archived_at === null);
+
   return (
     <PageFrame active="pharmacy">
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-5 border-b border-sky-100 pb-7">
-        <div>
-          <p className="text-sm font-extrabold tracking-wide text-sky-700">تشغيل الصيدلية · الطلبات والمخزون</p>
-          <h1 className="mt-2 text-3xl font-black text-brand-deep sm:text-4xl">مساحة الصيدلية</h1>
-          <p className="mt-2 max-w-2xl leading-7 text-slate-600">أدر قائمة الأصناف وتابع الطلبات الفعلية المرتبطة بحساب صيدليتك فقط.</p>
-        </div>
-        <Link href="/pharmacy/order" className="focus-ring rounded-full border border-sky-200 bg-white px-5 py-3 text-sm font-bold text-brand-dark hover:bg-sky-50">عرض مسار طلب المريض</Link>
-      </header>
-
-      {auth.loading && <Notice kind="info">جارٍ التحقق من الحساب الصيدلي…</Notice>}
-      {!auth.loading && !auth.user && auth.error && <Notice>{auth.error}</Notice>}
-      {!auth.loading && !auth.user && !auth.error && <SignInPrompt message="يجب تسجيل الدخول بحساب صيدلية معتمد للوصول إلى لوحة التشغيل." />}
-      {!auth.loading && auth.user && auth.error && <Notice>{auth.error}</Notice>}
-
-      {auth.profile && <>
-        <section className="mb-6 grid gap-4 sm:grid-cols-3" aria-label="ملخص بيانات التشغيل">
-          <article className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm">
-            <p className="text-sm font-bold text-slate-600">أصناف نشطة</p>
-            <p className="mt-2 text-3xl font-black text-brand-deep">{loading ? '—' : dashboard?.counts.active_inventory ?? 0}</p>
-            <p className="mt-1 text-xs text-slate-500">من سجلات مخزون حسابك</p>
-          </article>
-          <article className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm">
-            <p className="text-sm font-bold text-slate-600">طلبات قيد الإجراء</p>
-            <p className="mt-2 text-3xl font-black text-brand-deep">{loading ? '—' : dashboard?.counts.active_orders ?? 0}</p>
-            <p className="mt-1 text-xs text-slate-500">لا تُعرض بيانات صيدليات أخرى</p>
-          </article>
-          <article className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm">
-            <p className="text-sm font-bold text-slate-600">مخزون منخفض</p>
-            <p className="mt-2 text-3xl font-black text-brand-deep">{loading ? '—' : dashboard?.counts.low_stock ?? 0}</p>
-            <p className="mt-1 text-xs text-slate-500">أصناف بكمية ٥ أو أقل</p>
-          </article>
-        </section>
-
-        {(error || notice) && <div className="mb-5"><Notice kind={error ? 'error' : 'success'}>{error || notice}</Notice></div>}
-
-        <div className="grid items-start gap-6 xl:grid-cols-[0.82fr_1.18fr]">
-          <section className="rounded-[24px] border border-sky-100 bg-white p-5 shadow-sm sm:p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div><p className="text-xs font-bold text-sky-700">إدارة يدوية</p><h2 className="mt-1 text-xl font-black text-brand-deep">{draft.id ? 'تعديل صنف المخزون' : 'إضافة صنف للمخزون'}</h2></div>
-              {draft.id && <button type="button" onClick={() => setDraft(emptyDraft)} className="text-sm font-bold text-slate-500 hover:text-brand-dark">إلغاء التعديل</button>}
-            </div>
-            <p className="mt-2 text-sm leading-6 text-slate-600">السعر والمخزون اللذان تدخلهما هنا هما المعروضان للمريض. راجع الكمية الفعلية قبل التحديث.</p>
-            <form key={draft.id ?? 'new'} onSubmit={saveInventory} className="mt-5 space-y-4">
-              <label className="block"><span className="mb-2 block text-sm font-extrabold text-slate-700">اسم الصنف</span><input name="name" required minLength={2} maxLength={160} defaultValue={draft.name} className="focus-ring w-full rounded-[14px] border border-slate-200 px-4 py-3" /></label>
-              <label className="block"><span className="mb-2 block text-sm font-extrabold text-slate-700">التصنيف <span className="font-normal text-slate-500">(اختياري)</span></span><input name="category" maxLength={80} defaultValue={draft.category} className="focus-ring w-full rounded-[14px] border border-slate-200 px-4 py-3" /></label>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block"><span className="mb-2 block text-sm font-extrabold text-slate-700">الكمية المتاحة</span><input name="stock_quantity" type="number" min={0} max={100000} step={1} required defaultValue={draft.stock_quantity} className="focus-ring w-full rounded-[14px] border border-slate-200 px-4 py-3" /></label>
-                <label className="block"><span className="mb-2 block text-sm font-extrabold text-slate-700">السعر (دج)</span><input name="price_dzd" type="number" min={1} max={100000000} step={1} required defaultValue={draft.price_dzd} className="focus-ring w-full rounded-[14px] border border-slate-200 px-4 py-3" /></label>
-              </div>
-              <label className="flex items-center gap-3 rounded-xl bg-sky-50/70 px-4 py-3 text-sm font-bold text-brand-dark"><input name="active" type="checkbox" defaultChecked={draft.active} className="h-4 w-4 accent-sky-600" />عرض الصنف للطلب عند توفره</label>
-              <button disabled={busy !== ''} className="focus-ring w-full rounded-full bg-brand-dark px-5 py-3 font-black text-white hover:bg-brand-deep disabled:opacity-50">{busy === 'inventory' ? 'جارٍ الحفظ…' : draft.id ? 'حفظ تحديث الصنف' : 'إضافة إلى المخزون'}</button>
-            </form>
-          </section>
-
-          <div className="space-y-6">
-            <section className="rounded-[24px] border border-sky-100 bg-white p-5 shadow-sm sm:p-6">
-              <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold text-sky-700">الطلبات الحقيقية فقط</p><h2 className="mt-1 text-xl font-black text-brand-deep">طلبات المرضى</h2></div><button type="button" onClick={() => void loadDashboard()} disabled={loading} className="focus-ring rounded-full border border-sky-200 px-4 py-2 text-sm font-bold text-brand-dark disabled:opacity-50">{loading ? 'جارٍ التحديث…' : 'تحديث القائمة'}</button></div>
-              {loading ? <p className="py-8 text-center text-sm text-slate-500">جارٍ تحميل الطلبات والمخزون…</p> : orders.length === 0 ? (
-                <div className="mt-5 rounded-2xl border border-dashed border-sky-200 bg-sky-50/50 px-5 py-8 text-center"><h3 className="font-black text-brand-deep">لا توجد طلبات بعد</h3><p className="mt-2 text-sm leading-6 text-slate-600">ستظهر هنا الطلبات التي يرسلها المرضى إلى صيدليتك بعد اعتمادها ونشرها في الدليل.</p></div>
-              ) : <div className="mt-5 space-y-4">{orders.map((order) => {
-                const nextActions: { status: string; label: string }[] = order.status === 'pending'
-                  ? [{ status: 'accepted', label: 'قبول الطلب' }, { status: 'canceled', label: 'إلغاء' }]
-                  : order.status === 'accepted'
-                    ? [{ status: 'ready', label: 'تجهيز الطلب' }, { status: 'canceled', label: 'إلغاء' }]
-                    : order.status === 'ready'
-                      ? order.delivery_method === 'delivery'
-                        ? [{ status: 'out_for_delivery', label: 'بدء التوصيل' }, { status: 'canceled', label: 'إلغاء' }]
-                        : [{ status: 'completed', label: 'تأكيد التسليم' }, { status: 'canceled', label: 'إلغاء' }]
-                      : order.status === 'out_for_delivery' ? [{ status: 'completed', label: 'تأكيد التسليم' }] : [];
-                return <article key={order.id} className="rounded-2xl border border-slate-200 p-4 sm:p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div><p className="font-black text-brand-deep">{order.patient_name}</p><p className="mt-1 text-xs text-slate-500">{formatTime(order.created_at)} · {order.delivery_method === 'delivery' ? 'توصيل' : 'استلام من الصيدلية'}</p></div>
-                    <span className={`rounded-full px-3 py-1 text-xs font-bold ${order.status === 'canceled' ? 'bg-slate-100 text-slate-600' : order.status === 'completed' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>{statusNames[order.status] ?? order.status}</span>
-                  </div>
-                  <ul className="mt-4 space-y-2 border-y border-slate-100 py-3 text-sm text-slate-700">{order.items.map((item) => <li key={item.id} className="flex justify-between gap-3"><span>{item.name_snapshot} <bdi dir="ltr">× {item.quantity}</bdi></span><span className="shrink-0">{money(item.unit_price_dzd * item.quantity)}</span></li>)}</ul>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm"><span className="font-bold text-slate-600">المجموع المسجل</span><strong className="text-brand-deep">{money(order.total_dzd)}</strong></div>
-                  {order.delivery_method === 'delivery' && <div className="mt-3 rounded-xl bg-sky-50/70 p-3 text-sm leading-6 text-slate-700"><p><b>العنوان:</b> {order.delivery_address}</p><p><b>رقم الاتصال:</b> <bdi dir="ltr">{order.delivery_contact_phone}</bdi></p></div>}
-                  {nextActions.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{nextActions.map((action) => <button key={action.status} type="button" disabled={busy !== ''} onClick={() => void updateOrder(order, action.status)} className={`focus-ring rounded-full px-4 py-2 text-sm font-bold disabled:opacity-50 ${action.status === 'canceled' ? 'border border-rose-200 text-rose-800 hover:bg-rose-50' : 'bg-brand-dark text-white hover:bg-brand-deep'}`}>{busy === order.id ? 'جارٍ التحديث…' : action.label}</button>)}</div>}
-                </article>;
-              })}</div>}
-              <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-950">لا يرسل التطبيق أموالاً ولا يتصل بمزوّد توصيل؛ تأكيد الدفع والتوصيل يتم خارج المنصة بين المريض والصيدلية.</p>
-            </section>
-
-            <section className="rounded-[24px] border border-sky-100 bg-white p-5 shadow-sm sm:p-6">
-              <h2 className="text-xl font-black text-brand-deep">مخزون الصيدلية</h2>
-              {loading ? <p className="py-6 text-sm text-slate-500">جارٍ التحميل…</p> : inventory.length === 0 ? <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">لم تُضف أصنافاً بعد. أضف سجلات مخزونك الفعلية لتظهر للمرضى؛ لا توجد عناصر تجريبية.</p> : (
-                <div className="mt-4 space-y-3">{inventory.map((item) => <article key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4">
-                  <div className="min-w-[180px] flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="font-black text-brand-deep">{item.name}</h3>{!item.active && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">غير معروض</span>}</div><p className="mt-1 text-xs text-slate-500">{item.category || 'دون تصنيف'} · تحديث {formatTime(item.updated_at)}</p></div>
-                  <div className="text-sm"><p className="font-black text-brand-dark">{money(item.price_dzd)}</p><p className={`mt-1 ${item.stock_quantity <= 5 ? 'font-bold text-amber-800' : 'text-slate-500'}`}>المتاح: {item.stock_quantity}</p></div>
-                  <button type="button" onClick={() => setDraft({ id: item.id, name: item.name, category: item.category, stock_quantity: String(item.stock_quantity), price_dzd: String(item.price_dzd), active: item.active })} className="focus-ring rounded-full border border-sky-200 px-4 py-2 text-sm font-bold text-brand-dark hover:bg-sky-50">تعديل</button>
-                </article>)}</div>
-              )}
-            </section>
-
-            <section className="rounded-[24px] border border-sky-100 bg-white p-5 shadow-sm sm:p-6">
-              <h2 className="text-xl font-black text-brand-deep">آخر حركات المخزون</h2>
-              {loading ? <p className="py-5 text-sm text-slate-500">جارٍ تحميل النشاط…</p> : dashboard?.activity.length ? <ul className="mt-4 divide-y divide-slate-100">{dashboard.activity.map((event) => <li key={event.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm"><span className="font-bold text-slate-700">{event.item_name} · {event.note || (event.quantity_delta > 0 ? 'زيادة كمية' : 'تغيير مخزون')}</span><span className="text-slate-500"><bdi dir="ltr">{event.quantity_delta > 0 ? '+' : ''}{event.quantity_delta}</bdi> · {formatTime(event.created_at)}</span></li>)}</ul> : <p className="mt-4 text-sm leading-6 text-slate-600">سيظهر النشاط بعد إضافة الأصناف أو تعديل المخزون أو تخصيص طلب.</p>}
-            </section>
+      <div className="pharmacy-page-frame">
+        <header className="pharmacy-workspace-header">
+          <div>
+            <p className="pharmacy-workspace-eyebrow">إدارة الأدوية ومعلومات الصيدلية</p>
+            <h1>مساحة الصيدلية</h1>
+            <p>حدّث الأدوية المتاحة للبحث العام وبيانات صيدليتك في الدليل.</p>
           </div>
-        </div>
-      </>}
+          <Link href="/pharmacy/order" className="pharmacy-patient-route">البحث العام عن الأدوية</Link>
+        </header>
+
+        {auth.loading && <Notice kind="info">جارٍ التحقق من الحساب الصيدلي…</Notice>}
+        {!auth.loading && !auth.user && !auth.error && <SignInPrompt message="سجّل الدخول بحساب صيدلية معتمد لإدارة الأدوية والملف العام." />}
+        {!auth.loading && auth.user && auth.error && <Notice>{auth.error}</Notice>}
+
+        {auth.profile && <div className="pharmacy-dashboard-shell">
+          <div className="pharmacy-workspace-main">
+            {(error || notice) && <div className="mb-4"><Notice kind={error ? 'error' : 'success'}>{error || notice}</Notice></div>}
+
+            <nav className="pharmacy-tab-bar" aria-label="أقسام مساحة الصيدلية">
+              {([
+                ['overview', 'نظرة عامة'],
+                ['catalog', 'الأدوية والتوفر'],
+                ['profile', 'الملف العام'],
+              ] as const).map(([tab, label]) => (
+                <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? 'is-active' : ''} onClick={() => setActiveTab(tab)}>
+                  {label}
+                </button>
+              ))}
+            </nav>
+
+            {activeTab === 'overview' && <>
+              <section className="pharmacy-summary-grid">
+                <article className="pharmacy-kpi pharmacy-kpi--mint"><p className="text-sm font-bold text-slate-600">أدوية منشورة</p><p className="mt-2 text-3xl font-black text-brand-deep">{loading ? '—' : dashboard?.counts.active_inventory ?? 0}</p><p className="mt-1 text-xs text-slate-500">تظهر في البحث العام</p></article>
+                <article className="pharmacy-kpi pharmacy-kpi--lavender"><p className="text-sm font-bold text-slate-600">تحتاج تحديث التوفر</p><p className="mt-2 text-3xl font-black text-brand-deep">{loading ? '—' : dashboard?.counts.low_stock ?? 0}</p><p className="mt-1 text-xs text-slate-500">كمية عند الحد الأدنى أو أقل</p></article>
+                <article className="pharmacy-kpi pharmacy-kpi--sky"><p className="text-sm font-bold text-slate-600">الظهور في دليل الصيدليات</p><p className="mt-2 text-xl font-black text-brand-deep">{dashboard?.profile.directory_visible ? 'مفعّل' : 'غير مفعّل'}</p><p className="mt-1 text-xs text-slate-500">يمكن تعديل هذا الخيار في الملف العام</p></article>
+              </section>
+              <section className="pharmacy-overview-actions" aria-label="إجراءات سريعة">
+                <div><p>إدارة التوفر</p><strong>أضف الأدوية وحدّث توفرها للمرضى</strong></div>
+                <button type="button" onClick={() => { setEditing(null); setActiveTab('catalog'); }}>إضافة دواء</button>
+                <button type="button" onClick={() => setActiveTab('profile')}>تحديث بيانات الدليل</button>
+                <Link href="/pharmacy/order">فتح البحث العام</Link>
+              </section>
+            </>}
+
+            {activeTab === 'catalog' && <>
+              <section id="pharmacy-products" className="pharmacy-inventory-form">
+                <div className="flex items-start justify-between gap-3">
+                  <div><p className="text-xs font-bold text-sky-700">كتالوج الأدوية</p><h2 className="mt-1 text-xl font-black text-brand-deep">{editing ? 'تعديل بيانات الدواء' : 'إضافة دواء'}</h2></div>
+                  {editing && <button type="button" onClick={() => setEditing(null)} className="text-xs font-bold text-slate-500">إلغاء</button>}
+                </div>
+                <form key={editing?.id ?? 'new'} onSubmit={saveProduct} className="mt-4 space-y-3">
+                  <label className="block"><span className="pharmacy-field-label">الاسم التجاري</span><input name="name" required defaultValue={editing?.name ?? ''} /></label>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block"><span className="pharmacy-field-label">DCI / الاسم العلمي</span><input name="dci" defaultValue={editing?.dci ?? ''} /></label>
+                    <label className="block"><span className="pharmacy-field-label">المادة الفعالة</span><input name="active_ingredient" defaultValue={editing?.active_ingredient ?? ''} /></label>
+                    <label className="block"><span className="pharmacy-field-label">التركيز</span><input name="concentration" defaultValue={editing?.concentration ?? ''} /></label>
+                    <label className="block"><span className="pharmacy-field-label">الشكل الصيدلاني</span><input name="dosage_form" defaultValue={editing?.dosage_form ?? ''} /></label>
+                    <label className="block"><span className="pharmacy-field-label">العبوة</span><input name="package_size" defaultValue={editing?.package_size ?? ''} /></label>
+                    <label className="block"><span className="pharmacy-field-label">الشركة المصنعة</span><input name="manufacturer" defaultValue={editing?.manufacturer ?? ''} /></label>
+                    <label className="block"><span className="pharmacy-field-label">الباركود</span><input name="barcode" defaultValue={editing?.barcode ?? ''} /></label>
+                    <label className="block"><span className="pharmacy-field-label">التصنيف القانوني</span><input name="legal_category" defaultValue={editing?.legal_category ?? ''} /></label>
+                    <label className="block"><span className="pharmacy-field-label">الفئة</span><input name="category" defaultValue={editing?.category ?? ''} /></label>
+                    <label className="block"><span className="pharmacy-field-label">مكان التخزين</span><input name="storage_location" defaultValue={editing?.storage_location ?? ''} /></label>
+                    <label className="block"><span className="pharmacy-field-label">الحد الأدنى للتوفر</span><input name="minimum_stock" type="number" min="0" max="100000" required defaultValue={editing?.minimum_stock ?? 5} /></label>
+                    <label className="block"><span className="pharmacy-field-label">الحد الأقصى</span><input name="maximum_stock" type="number" min="0" max="100000" required defaultValue={editing?.maximum_stock ?? 100} /></label>
+                  </div>
+                  <label className="flex items-center gap-3 rounded-xl bg-sky-50 px-4 py-3 text-sm font-bold"><input name="active" type="checkbox" defaultChecked={editing ? editing.active : true} />نشر الدواء في البحث العام</label>
+                  <button disabled={busy !== ''} className="focus-ring w-full rounded-full bg-brand-dark px-5 py-3 font-black text-white disabled:opacity-50">{busy === 'product' ? 'جارٍ الحفظ…' : editing ? 'حفظ التعديل' : 'إضافة الدواء'}</button>
+                </form>
+              </section>
+
+              <section className="pharmacy-inventory-panel mt-3">
+                <h2 className="text-xl font-black text-brand-deep">الأدوية المنشورة والتوفر</h2>
+                {!activeInventory.length ? <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">لا توجد أدوية منشورة بعد.</p> : (
+                  <div className="mt-4 space-y-3">{activeInventory.map((item) => <article key={item.id} className="rounded-xl border border-slate-100 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-[180px] flex-1"><h3 className="font-black text-brand-deep">{item.name}</h3><p className="mt-1 text-xs text-slate-500">{item.dci || item.category || 'بدون تصنيف'} · تحديث {formatTime(item.updated_at)}</p></div>
+                      <p className={item.stock_quantity <= item.minimum_stock ? 'text-sm font-bold text-amber-800' : 'text-sm text-slate-600'}>حالة التوفر: {item.stock_quantity > 0 ? 'متوفر' : 'غير متوفر'}</p>
+                      <div className="flex gap-2"><button type="button" onClick={() => setEditing(item)} className="rounded-full border border-sky-200 px-3 py-2 text-xs font-bold">تعديل</button><button type="button" onClick={() => void archiveProduct(item)} disabled={busy !== ''} className="rounded-full border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">أرشفة</button></div>
+                    </div>
+                    <form onSubmit={updateAvailability} className="mt-3 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-3">
+                      <input type="hidden" name="inventory_id" value={item.id} />
+                      <label className="block"><span className="pharmacy-field-label">الكمية المتاحة</span><input name="physical_quantity" type="number" min="0" max="100000" required defaultValue={item.stock_quantity} /></label>
+                      <button disabled={busy !== ''} className="rounded-full border border-sky-200 px-4 py-2 text-sm font-bold text-brand-dark disabled:opacity-50">{busy === `quantity-${item.id}` ? 'جارٍ التحديث…' : 'تحديث التوفر'}</button>
+                    </form>
+                  </article>)}</div>
+                )}
+              </section>
+            </>}
+
+            {activeTab === 'profile' && <section id="pharmacy-profile" className="pharmacy-orders-panel">
+              <h2 className="text-xl font-black text-brand-deep">معلومات الصيدلية والدليل</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">تُستخدم هذه البيانات في دليل الصيدليات والبحث العام عن الأدوية.</p>
+              <form onSubmit={saveProfile} className="mt-4 grid gap-3 sm:grid-cols-2">
+                <label className="block"><span className="pharmacy-field-label">اسم الصيدلية</span><input name="full_name" required defaultValue={dashboard?.profile.full_name ?? auth.profile.full_name} /></label>
+                <label className="block"><span className="pharmacy-field-label">الصيدلي المسؤول</span><input name="responsible_name" defaultValue={dashboard?.profile.pharmacy_responsible_name ?? ''} /></label>
+                <label className="block"><span className="pharmacy-field-label">الهاتف</span><input name="phone" defaultValue={dashboard?.profile.phone ?? ''} /></label>
+                <label className="block"><span className="pharmacy-field-label">البريد الإلكتروني</span><input name="email" type="email" defaultValue={dashboard?.profile.email ?? ''} /></label>
+                <label className="block"><span className="pharmacy-field-label">الولاية</span><input name="wilaya" defaultValue={dashboard?.profile.wilaya ?? ''} /></label>
+                <label className="block"><span className="pharmacy-field-label">البلدية</span><input name="municipality" defaultValue={dashboard?.profile.municipality ?? ''} /></label>
+                <label className="sm:col-span-2 block"><span className="pharmacy-field-label">العنوان الدقيق</span><input name="address" required defaultValue={dashboard?.profile.pharmacy_address ?? ''} /></label>
+                <label className="block"><span className="pharmacy-field-label">خط العرض GPS</span><input name="latitude" type="number" step="any" defaultValue={dashboard?.profile.latitude ?? ''} /></label>
+                <label className="block"><span className="pharmacy-field-label">خط الطول GPS</span><input name="longitude" type="number" step="any" defaultValue={dashboard?.profile.longitude ?? ''} /></label>
+                <label className="block"><span className="pharmacy-field-label">رقم الترخيص</span><input name="license_number" defaultValue={dashboard?.profile.pharmacy_license_number ?? ''} /></label>
+                <label className="block"><span className="pharmacy-field-label">نوع الترخيص</span><input name="license_type" defaultValue={dashboard?.profile.pharmacy_license_type ?? ''} /></label>
+                <label className="block"><span className="pharmacy-field-label">أوقات العمل</span><input name="working_hours" defaultValue={dashboard?.profile.pharmacy_working_hours ?? ''} /></label>
+                <label className="block"><span className="pharmacy-field-label">أوقات المناوبة</span><input name="on_call_hours" defaultValue={dashboard?.profile.pharmacy_on_call_hours ?? ''} /></label>
+                <label className="sm:col-span-2 flex items-center gap-3 rounded-xl bg-sky-50 px-4 py-3 text-sm font-bold"><input name="directory_visible" type="checkbox" defaultChecked={dashboard?.profile.directory_visible ?? false} />إظهار الصيدلية في الدليل العام بعد التحقق والتفعيل</label>
+                <button disabled={busy !== ''} className="sm:col-span-2 rounded-full bg-brand-dark px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{busy === 'profile' ? 'جارٍ الحفظ…' : 'حفظ الملف العام'}</button>
+              </form>
+            </section>}
+          </div>
+        </div>}
+      </div>
     </PageFrame>
   );
 }

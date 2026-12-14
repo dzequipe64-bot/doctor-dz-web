@@ -1,0 +1,12 @@
+{
+  "hosting": {
+    "site": "doctordz-2d35f",
+    "public": "out",
+    "cleanUrls": true,
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}

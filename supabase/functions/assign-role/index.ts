@@ -7,7 +7,7 @@ declare const Deno: {
   serve(handler: (request: Request) => Response | Promise<Response>): void;
 };
 
-const allowedRoles = new Set(['patient', 'doctor', 'lab', 'pharmacy']);
+const allowedRoles = new Set(['patient', 'doctor', 'lab', 'pharmacy', 'radiology']);
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
@@ -68,7 +68,7 @@ async function handler(request: Request) {
 
   const appRole = body.app_role;
   if (typeof appRole !== 'string' || !allowedRoles.has(appRole)) {
-    return jsonResponse({ error: 'اختر فئة عامة صالحة: مريض أو طبيب أو مختبر أو صيدلية.' }, 400);
+    return jsonResponse({ error: 'اختر فئة عامة صالحة: مريض أو طبيب أو مختبر أو صيدلية أو مركز أشعة.' }, 400);
   }
   if (body.consent !== true || typeof body.consent_version !== 'string' || !body.consent_version.trim()) {
     return jsonResponse({ error: 'الموافقة على الخصوصية مطلوبة قبل إنشاء الحساب.' }, 400);
@@ -81,6 +81,9 @@ async function handler(request: Request) {
   const wilaya = typeof body.wilaya === 'string' ? body.wilaya.trim() : '';
   if (wilaya.length > 80 || (wilaya.length > 0 && wilaya.length < 2)) {
     return jsonResponse({ error: 'اسم الولاية اختياري ويجب أن يتراوح بين حرفين و٨٠ حرفاً.' }, 400);
+  }
+  if (appRole === 'radiology' && !wilaya) {
+    return jsonResponse({ error: 'ولاية مركز الأشعة مطلوبة عند التسجيل.' }, 400);
   }
 
   let auth;
@@ -112,6 +115,17 @@ async function handler(request: Request) {
     return jsonResponse({ error: 'حساب Firebase هذا معطّل. تواصل مع الدعم.' }, 403);
   }
 
+  if (appRole === 'radiology') {
+    const { data: canonicalWilaya, error: wilayaError } = await supabase
+      .from('algerian_wilayas')
+      .select('name')
+      .eq('name', wilaya)
+      .maybeSingle();
+    if (wilayaError || !canonicalWilaya) {
+      return jsonResponse({ error: 'اختر ولاية مركز الأشعة من القائمة المعتمدة.' }, 400);
+    }
+  }
+
   const previousClaims = firebaseUser.customClaims ?? {};
   if ('app_role' in previousClaims || 'app_role' in decoded) {
     return jsonResponse({ error: 'تم تعيين فئة Doctor DZ لهذا الحساب مسبقاً. سجّل الدخول بدلاً من إنشاء حساب جديد.' }, 409);
@@ -131,8 +145,12 @@ async function handler(request: Request) {
     if (provisionError.code === '23505') {
       return jsonResponse({ error: 'يوجد ملف Doctor DZ لهذا الحساب مسبقاً. سجّل الدخول للمتابعة.' }, 409);
     }
+    const errorCode = typeof provisionError.code === 'string' && /^[A-Z0-9]{5,8}$/.test(provisionError.code)
+      ? provisionError.code
+      : 'UNKNOWN';
+    console.error('Profile provisioning failed', { code: errorCode });
     return jsonResponse({
-      error: 'تعذر إنشاء ملف الحساب. تحقق من إعداد قاعدة البيانات وخدمة التسجيل.',
+      error: `تعذر إنشاء ملف الحساب (رمز الخطأ ${errorCode}). تحقق من إعداد قاعدة البيانات وخدمة التسجيل.`,
     }, 500);
   }
 

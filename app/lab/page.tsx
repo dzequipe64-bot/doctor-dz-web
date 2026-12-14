@@ -1,11 +1,12 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Notice, PageFrame, SignInPrompt, useVerifiedProfile } from '@/app/phase2-ui';
 import { requireSupabaseClient } from '@/lib/supabase';
 
 type Patient = { patient_id: string; full_name: string; patient_code: string };
 type ValueRow = { id: number; name: string; value: string; unit: string };
+type DoctorLabRequest = { id: string; patient_id: string; patient_name: string; patient_code: string; doctor_name: string; tests: string[]; status: string; due_date: string | null; created_at: string };
 
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'تعذر إتمام العملية.';
@@ -35,7 +36,7 @@ function valuesFromRows(rows: ValueRow[], requireAtLeastOne: boolean) {
   return Object.fromEntries(populated.map((row) => {
     const name = row.name.trim();
     if (!name || name.length > 40 || name.trim() !== name || hasControlCharacters(name)) {
-      throw new Error('أدخل اسم فحص واضحاً لا يتجاوز ٤٠ حرفاً.');
+      throw new Error('أدخل اسم فحص واضحاً لا يتجاوز 40 حرفاً.');
     }
     const normalized = name.toLocaleLowerCase();
     if (seen.has(normalized)) throw new Error(`اسم الفحص «${name}» مكرر. استخدم اسماً مختلفاً لكل قيمة.`);
@@ -43,7 +44,7 @@ function valuesFromRows(rows: ValueRow[], requireAtLeastOne: boolean) {
     const value = row.value.trim();
     const unit = row.unit.trim();
     const fullValue = unit ? `${value} ${unit}` : value;
-    if (fullValue.length > 80 || unit.length > 30) throw new Error('يجب ألا تتجاوز القيمة المرسلة ٨٠ حرفاً والوحدة ٣٠ حرفاً.');
+    if (fullValue.length > 80 || unit.length > 30) throw new Error('يجب ألا تتجاوز القيمة المرسلة 80 حرفاً والوحدة 30 حرفاً.');
     return [name, fullValue];
   }));
 }
@@ -54,12 +55,12 @@ function valuesFromJson(input: string): Record<string, string | number> {
     throw new Error('يجب أن تكون القيم كائناً منظماً، وليس قائمة أو قيمة منفردة.');
   }
   const entries = Object.entries(parsed as Record<string, unknown>);
-  if (entries.length === 0 || entries.length > 40) throw new Error('أدخل من قيمة واحدة إلى ٤٠ قيمة فحص.');
+  if (entries.length === 0 || entries.length > 40) throw new Error('أدخل من قيمة واحدة إلى 40 قيمة فحص.');
   if (entries.some(([name, value]) => !name || name.trim() !== name || name.length > 40 || hasControlCharacters(name) ||
     (typeof value !== 'number' && typeof value !== 'string') ||
     (typeof value === 'number' && !Number.isFinite(value)) ||
     (typeof value === 'string' && value.length > 80))) {
-    throw new Error('تحقق من أسماء الفحوص (٤٠ حرفاً كحد أقصى) والقيم النصية أو الرقمية (٨٠ حرفاً كحد أقصى).');
+    throw new Error('تحقق من أسماء الفحوص (40 حرفاً كحد أقصى) والقيم النصية أو الرقمية (80 حرفاً كحد أقصى).');
   }
   return parsed as Record<string, string | number>;
 }
@@ -79,6 +80,16 @@ export default function LabIntakePage() {
   const [success, setSuccess] = useState('');
   const [info, setInfo] = useState('');
   const nextRowIdRef = useRef(2);
+  const [doctorRequests, setDoctorRequests] = useState<DoctorLabRequest[]>([]);
+  const [selectedDoctorRequest, setSelectedDoctorRequest] = useState('');
+
+  useEffect(() => {
+    if (!auth.profile || !auth.user) return;
+    void (async () => {
+      const { data, error: rpcError } = await requireSupabaseClient().rpc('get_lab_workspace_requests');
+      if (!rpcError) setDoctorRequests(Array.isArray(data) ? data as DoctorLabRequest[] : []);
+    })();
+  }, [auth.profile, auth.user]);
 
   function toggleAdvancedValues() {
     setError('');
@@ -194,6 +205,12 @@ export default function LabIntakePage() {
       }
       if (data?.error) throw new Error(`رفضت خدمة رفع النتائج الطلب: ${String(data.error)}`);
       setSuccess('أكدت خدمة المختبر استلام النتيجة بنجاح.');
+      if (selectedDoctorRequest) {
+        await requireSupabaseClient().rpc('review_doctor_lab_request', {
+          p_request_id: selectedDoctorRequest,
+          p_status: 'received',
+        });
+      }
       setTestType('');
       setValueRows([{ id: nextRowIdRef.current++, name: '', value: '', unit: '' }]);
       setValuesJson('{}');
@@ -209,7 +226,7 @@ export default function LabIntakePage() {
 
   return (
     <PageFrame active="lab">
-      <div className="mb-8 border-b border-sky-100 pb-7">
+      <div className="dz-screen mb-8">
         <p className="text-sm font-extrabold tracking-wide text-sky-700">مساحة المختبر · وصول بعد الموافقة</p>
         <h1 className="mt-2 text-3xl font-black text-brand-deep sm:text-4xl">استقبال نتيجة تحليل</h1>
         <p className="mt-2 max-w-2xl leading-7 text-slate-600">ابحث برمز المريض أو رقم هاتفه، ثم أرسل نتيجة منظمة إلى ملفه بإذن نشط.</p>
@@ -220,9 +237,32 @@ export default function LabIntakePage() {
       {!auth.loading && !auth.user && !auth.error && <SignInPrompt message="يجب تسجيل الدخول بحساب مختبر معتمد للوصول إلى استقبال النتائج." />}
       {!auth.loading && auth.user && auth.error && <Notice>{auth.error}</Notice>}
       {auth.profile && (
+        <>
+        <section className="mb-6 rounded-[24px] border border-sky-100 bg-white p-5 shadow-sm sm:p-7">
+          <p className="text-xs font-bold text-sky-700">طلبات إلكترونية من أطباء موثّقين</p>
+          <h2 className="mt-1 text-xl font-black text-brand-deep">طلبات التحاليل الواردة</h2>
+          {doctorRequests.length === 0 ? <p className="mt-4 rounded-xl border border-dashed border-sky-200 bg-sky-50/40 p-5 text-sm text-slate-600">لا توجد طلبات حالياً لهذا المختبر.</p> : (
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              {doctorRequests.map((request) => (
+                <button key={request.id} type="button" onClick={() => {
+                  setSelectedDoctorRequest(request.id);
+                  setIdentifier(request.patient_code);
+                  setTestType(request.tests[0] ?? '');
+                  setPatient(null);
+                }} className={`focus-ring rounded-2xl border p-4 text-right ${selectedDoctorRequest === request.id ? 'border-sky-400 bg-sky-50' : 'border-slate-200 bg-white hover:bg-sky-50/50'}`}>
+                  <span className="block font-black text-brand-deep">{request.patient_name}</span>
+                  <span dir="ltr" className="mt-1 block font-mono text-xs text-slate-500">{request.patient_code}</span>
+                  <span className="mt-2 block text-sm text-slate-700">{request.tests.join(' · ')}</span>
+                  <span className="mt-2 block text-xs text-slate-500">الطبيب: {request.doctor_name} · {request.status === 'requested' ? 'بانتظار التنفيذ' : request.status === 'received' ? 'تم استلام النتيجة' : request.status}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
         <div className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
           <section className="h-fit rounded-[24px] border border-sky-100 bg-white p-5 shadow-sm sm:p-7">
-            <span className="inline-flex rounded-full bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800">الخطوة ١</span>
+            <span className="inline-flex rounded-full bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800">الخطوة 1</span>
             <h2 className="mt-3 text-xl font-black text-brand-deep">تحقق من المريض</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">لا يظهر إلا المريض الذي ربط مختبرك ووافق على الوصول.</p>
             <form onSubmit={findPatient} className="mt-5 space-y-4">
@@ -242,7 +282,7 @@ export default function LabIntakePage() {
 
           <section className={`rounded-[24px] border border-sky-100 bg-white p-5 shadow-sm sm:p-7 ${patient ? '' : 'opacity-70'}`}>
             <div className="flex items-center gap-3">
-              <span className="inline-flex rounded-full bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800">الخطوة ٢</span>
+              <span className="inline-flex rounded-full bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800">الخطوة 2</span>
               <h2 className="text-xl font-black text-brand-deep">بيانات النتيجة</h2>
             </div>
             <p className="mt-2 text-sm leading-6 text-slate-600">تُرفع البيانات إلى خدمة المختبر الخاصة؛ لا يتم إنشاء رابط عام للملف.</p>
@@ -306,7 +346,7 @@ export default function LabIntakePage() {
                 <label className="block">
                   <span className="mb-2 block text-sm font-extrabold text-slate-700">تقرير PDF (اختياري)</span>
                   <input id="lab-result-file" type="file" accept="application/pdf,.pdf" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="focus-ring w-full rounded-[14px] border border-slate-200 bg-white px-3 py-3 text-sm text-slate-700 file:ml-3 file:rounded-lg file:border-0 file:bg-sky-50 file:px-3 file:py-2 file:font-bold file:text-brand-dark" />
-                  <span className="mt-1 block text-xs text-slate-500">PDF فقط، بحد أقصى ١٥ ميغابايت.</span>
+                  <span className="mt-1 block text-xs text-slate-500">PDF فقط، بحد أقصى 15 ميغابايت.</span>
                 </label>
                 <button className="focus-ring w-full rounded-full bg-brand-dark px-5 py-3.5 font-black text-white transition hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-50">{uploading ? 'جارٍ إرسال النتيجة…' : 'إرسال آمن إلى الملف الطبي'}</button>
               </fieldset>
@@ -314,6 +354,7 @@ export default function LabIntakePage() {
             {!patient && <p className="mt-3 text-xs text-slate-500">أكمل التحقق من المريض أولاً لتفعيل حقول الإرسال.</p>}
           </section>
         </div>
+        </>
       )}
       {(error || success || info) && <div className="mt-5">{error ? <Notice>{error}</Notice> : success ? <Notice kind="success">{success}</Notice> : <Notice kind="info">{info}</Notice>}</div>}
       <div className="mt-7 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm leading-6 text-amber-950">

@@ -1,10 +1,11 @@
 import type { User } from 'firebase/auth';
 import { requireSupabaseClient } from '@/lib/supabase';
 
-export async function downloadLabResult(user: User, resultId: string, shareCode?: string) {
+export async function downloadLabResult(user: User, resultId: string, shareCode?: string, consentId?: string) {
   const token = await user.getIdToken();
-  const body: { result_id: string; share_code?: string } = { result_id: resultId };
+  const body: { result_id: string; share_code?: string; consent_id?: string } = { result_id: resultId };
   if (shareCode) body.share_code = shareCode;
+  if (consentId) body.consent_id = consentId;
 
   const { data, error } = await requireSupabaseClient().functions.invoke('download-lab-result', {
     body,

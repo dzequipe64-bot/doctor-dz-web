@@ -5,11 +5,14 @@ import {
   type FirebaseOptions,
 } from 'firebase/app';
 import {
+  browserLocalPersistence,
   createUserWithEmailAndPassword,
   getAuth,
   sendPasswordResetEmail,
+  setPersistence,
   signInWithEmailAndPassword,
   signInWithPhoneNumber,
+  sendEmailVerification,
   signOut,
   type ConfirmationResult,
   type RecaptchaVerifier,
@@ -52,6 +55,7 @@ export async function registerWithEmail(email: string, password: string) {
     throw new Error('Firebase configuration is missing. Add the public keys to .env.local first.');
   }
 
+  await setPersistence(auth, browserLocalPersistence);
   const credential = await createUserWithEmailAndPassword(auth, email, password);
   return credential.user;
 }
@@ -62,6 +66,7 @@ export async function signInWithEmailPassword(email: string, password: string) {
     throw new Error('Firebase configuration is missing. Add the public keys to .env.local first.');
   }
 
+  await setPersistence(auth, browserLocalPersistence);
   const credential = await signInWithEmailAndPassword(auth, email, password);
   return credential.user;
 }
@@ -73,6 +78,10 @@ export async function sendPasswordReset(email: string) {
   }
 
   await sendPasswordResetEmail(auth, email);
+}
+
+export async function sendEmailVerificationLink(user: User) {
+  await sendEmailVerification(user);
 }
 
 export async function signOutCurrentUser() {
@@ -90,6 +99,7 @@ export async function sendPhoneVerification(phoneNumber: string, recaptchaVerifi
     throw new Error('Firebase configuration is missing. Add the public keys to .env.local first.');
   }
 
+  await setPersistence(auth, browserLocalPersistence);
   return signInWithPhoneNumber(auth, phoneNumber, recaptchaVerifier);
 }
 

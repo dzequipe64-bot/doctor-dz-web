@@ -8,3 +8,6 @@ npm-debug.log*
 .env
 eval_*.md
 supabase/.temp/
+.vercel
+.firebase/
+ademnacerddine905/

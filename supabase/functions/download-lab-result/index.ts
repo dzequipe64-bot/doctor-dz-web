@@ -33,7 +33,7 @@ async function handler(request: Request) {
     return jsonResponse({ error: 'إعداد المصادقة في خدمة التنزيل غير مكتمل.' }, 500);
   }
 
-  let body: { result_id?: unknown; share_code?: unknown };
+  let body: { result_id?: unknown; share_code?: unknown; consent_id?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -68,6 +68,7 @@ async function handler(request: Request) {
   }
 
   let authorized = false;
+  let logDossierAccess = false;
   if (decoded.app_role === 'patient') {
     authorized = decoded.uid === result.patient_id;
   } else if (decoded.app_role === 'lab') {
@@ -81,6 +82,21 @@ async function handler(request: Request) {
         .maybeSingle();
       if (consentError)       return jsonResponse({ error: 'تعذر التحقق من موافقة المريض.' }, 500);
       authorized = Boolean(consent);
+    }
+  } else if (decoded.app_role === 'doctor' && typeof body.consent_id === 'string'
+    && /^[0-9a-f-]{36}$/i.test(body.consent_id)) {
+    const { data: dossier, error: dossierError } = await userSupabase.rpc('get_doctor_patient_dossier', {
+      p_consent_id: body.consent_id,
+    });
+    if (!dossierError && dossier && typeof dossier === 'object') {
+      const payload = dossier as {
+        patient?: { patient_id?: string };
+        lab_results?: Array<{ id?: string }>;
+      };
+      authorized = payload.patient?.patient_id === result.patient_id
+        && Array.isArray(payload.lab_results)
+        && payload.lab_results.some((lab) => lab.id === result.id);
+      logDossierAccess = authorized;
     }
   } else if (decoded.app_role === 'doctor' && typeof body.share_code === 'string') {
     const shareCode = body.share_code.trim();
@@ -117,7 +133,7 @@ async function handler(request: Request) {
     return jsonResponse({ error: 'فشل التحقق من سلامة الملف المخزن. تواصل مع الدعم.' }, 502);
   }
 
-  if (decoded.app_role !== 'doctor') {
+  if (decoded.app_role !== 'doctor' || logDossierAccess) {
     const { error: logError } = await supabase.from('access_log').insert({
       result_id: result.id,
       patient_id: result.patient_id,

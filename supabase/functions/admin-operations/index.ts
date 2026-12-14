@@ -9,11 +9,11 @@ declare const Deno: {
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-firebase-token',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
-const professionalRoles = new Set(['doctor', 'lab', 'pharmacy']);
-const profileRoles = new Set(['patient', 'doctor', 'lab', 'pharmacy']);
+const professionalRoles = new Set(['doctor', 'lab', 'pharmacy', 'radiology']);
+const profileRoles = new Set(['patient', 'doctor', 'lab', 'pharmacy', 'doctor_staff', 'radiology']);
 const profileStatuses = new Set(['ready', 'pending', 'blocked']);
 const maxDocumentBytes = 5 * 1024 * 1024;
 
@@ -63,7 +63,8 @@ async function getContext(request: Request): Promise<Context> {
   } catch {
     throw new Response('تعذر التحقق من جلسة Firebase. سجّل الدخول مجدداً.', { status: 401 });
   }
-  if (decoded.role !== 'authenticated' || typeof decoded.app_role !== 'string') {
+  const hasProfileClaims = decoded.role === 'authenticated' && typeof decoded.app_role === 'string';
+  if (decoded.admin !== true && !hasProfileClaims) {
     throw new Response('بيانات صلاحية حساب Doctor DZ غير موجودة.', { status: 403 });
   }
   const supabase = createClient(requiredEnv('SUPABASE_URL'), requiredEnv('SUPABASE_SERVICE_ROLE_KEY'), {
@@ -99,14 +100,14 @@ async function requireAdmin(context: Context) {
     .eq('user_id', decoded.uid)
     .maybeSingle();
   if (error) throw new Response('تعذر التحقق من ملف حساب الإدارة.', { status: 500 });
-  if (!profile || profile.status !== 'ready') {
+  if (profile && profile.status !== 'ready') {
     throw new Response('لا يملك هذا الحساب صلاحية دخول لوحة الإدارة.', { status: 403 });
   }
 }
 
 async function verifyUser(context: Context) {
   const { decoded, supabase } = context;
-  if (!profileRoles.has(decoded.app_role)) {
+  if (decoded.role !== 'authenticated' || !profileRoles.has(decoded.app_role)) {
     throw new Response('نوع الحساب غير مسموح بإرسال طلب تحقق.', { status: 403 });
   }
   if (!professionalRoles.has(decoded.app_role)) {
@@ -114,7 +115,7 @@ async function verifyUser(context: Context) {
   }
   const { data: profile, error } = await supabase
     .from('profiles')
-    .select('category, status')
+    .select('category, status, full_name, wilaya')
     .eq('user_id', decoded.uid)
     .maybeSingle();
   if (error) throw new Response('تعذر التحقق من ملف الحساب.', { status: 500 });
@@ -129,7 +130,7 @@ async function verifyUser(context: Context) {
 
 async function verificationStatus(context: Context) {
   const { decoded, supabase } = context;
-  if (!professionalRoles.has(decoded.app_role)) {
+  if (decoded.role !== 'authenticated' || !professionalRoles.has(decoded.app_role)) {
     return jsonResponse({ error: 'طلبات التحقق مخصصة للحسابات المهنية فقط.' }, 403);
   }
   const { data: profile, error: profileError } = await supabase
@@ -194,6 +195,55 @@ async function submitVerification(request: Request, context: Context) {
   ) {
     return jsonResponse({ error: 'أدخل رقم الترخيص ونوعه وأرفق صورة أو PDF بحجم لا يتجاوز ٥ ميغابايت.' }, 400);
   }
+
+  let radiologyDetails: Record<string, string | null> | null = null;
+  if (profile.category === 'radiology') {
+    const responsibleName = form.get('responsible_person_name');
+    const contactPhone = form.get('contact_phone');
+    const centerWilaya = form.get('center_wilaya');
+    const commune = form.get('commune');
+    const streetAddress = form.get('street_address');
+    const equipmentSummary = form.get('equipment_summary');
+    if (
+      typeof responsibleName !== 'string' ||
+      responsibleName.trim().length < 2 ||
+      responsibleName.trim().length > 160 ||
+      typeof contactPhone !== 'string' ||
+      contactPhone.trim().length < 6 ||
+      contactPhone.trim().length > 32 ||
+      typeof centerWilaya !== 'string' ||
+      centerWilaya.trim().length < 2 ||
+      centerWilaya.trim().length > 80 ||
+      typeof commune !== 'string' ||
+      commune.trim().length < 2 ||
+      commune.trim().length > 120 ||
+      typeof streetAddress !== 'string' ||
+      streetAddress.trim().length < 5 ||
+      streetAddress.trim().length > 300 ||
+      (typeof equipmentSummary !== 'string' && equipmentSummary !== null) ||
+      (typeof equipmentSummary === 'string' && equipmentSummary.trim().length > 500)
+    ) {
+      return jsonResponse({ error: 'أدخل بيانات مركز الأشعة المطلوبة وبأطوال صالحة.' }, 400);
+    }
+    const { data: canonicalWilaya, error: wilayaError } = await context.supabase
+      .from('algerian_wilayas')
+      .select('name')
+      .eq('name', centerWilaya.trim())
+      .maybeSingle();
+    if (wilayaError || !canonicalWilaya) {
+      return jsonResponse({ error: 'اختر ولاية مركز الأشعة من القائمة المعتمدة.' }, 400);
+    }
+    radiologyDetails = {
+      responsible_person_name: responsibleName.trim(),
+      contact_phone: contactPhone.trim(),
+      center_wilaya: centerWilaya.trim(),
+      commune: commune.trim(),
+      street_address: streetAddress.trim(),
+      equipment_summary: typeof equipmentSummary === 'string' && equipmentSummary.trim()
+        ? equipmentSummary.trim()
+        : null,
+    };
+  }
   if (!await hasExpectedSignature(file)) {
     return jsonResponse({ error: 'صيغة المستند المرفق غير صالحة.' }, 400);
   }
@@ -222,12 +272,25 @@ async function submitVerification(request: Request, context: Context) {
       license_number: licenseNumber.trim(),
       license_type: licenseType.trim(),
       document_path: path,
+      ...(radiologyDetails ?? {}),
     })
     .select('id')
     .single();
   if (error) {
     await context.supabase.storage.from('verification-documents').remove([path]);
     return jsonResponse({ error: error.code === '23505' ? 'لديك طلب تحقق قيد المراجعة بالفعل.' : 'تعذر تسجيل طلب التحقق.' }, error.code === '23505' ? 409 : 500);
+  }
+  if (radiologyDetails) {
+    const { error: profileUpdateError } = await context.supabase
+      .from('profiles')
+      .update({ wilaya: radiologyDetails.center_wilaya, updated_at: new Date().toISOString() })
+      .eq('user_id', context.decoded.uid)
+      .eq('category', 'radiology');
+    if (profileUpdateError) {
+      await context.supabase.storage.from('verification-documents').remove([path]);
+      await context.supabase.from('verification_submissions').delete().eq('id', data.id);
+      return jsonResponse({ error: 'تعذر حفظ ولاية مركز الأشعة بصورة آمنة.' }, 500);
+    }
   }
   return jsonResponse({ ok: true, submission_id: data.id, status: 'pending' });
 }
@@ -252,7 +315,7 @@ async function getDashboard(supabase: SupabaseClient) {
     supabase.from('lab_results').select('id', { count: 'exact', head: true }).eq('visibility', 'hidden'),
     supabase.from('lab_results').select('id', { count: 'exact', head: true }).eq('visibility', 'declined'),
     supabase.from('verification_submissions')
-      .select('id, user_id, category, license_number, license_type, status, submitted_at')
+      .select('id, user_id, category, license_number, license_type, status, submitted_at, responsible_person_name, contact_phone, center_wilaya, commune, street_address, equipment_summary')
       .eq('status', 'pending')
       .order('submitted_at', { ascending: true })
       .limit(30),
@@ -637,8 +700,8 @@ async function savePlan(body: Record<string, unknown>, context: Context) {
     (typeof body.plan_id === 'string' && /^[0-9a-f-]{36}$/i.test(body.plan_id));
   if (!isValidId || typeof body.plan_key !== 'string' || typeof body.name !== 'string' ||
       typeof body.description !== 'string' ||
-      !['patient_advanced', 'professional_advertising', 'doctor', 'pharmacy', 'lab'].includes(String(body.audience)) ||
-      ![1, 6, 12].includes(Number(body.duration_months)) || !Number.isInteger(body.price_dzd) ||
+      !['patient_advanced', 'professional_advertising', 'doctor', 'pharmacy', 'lab', 'radiology'].includes(String(body.audience)) ||
+      ![1, 12].includes(Number(body.duration_months)) || !Number.isInteger(body.price_dzd) ||
       (body.promo_price_dzd !== null && body.promo_price_dzd !== undefined && !Number.isInteger(body.promo_price_dzd)) ||
       typeof body.enabled !== 'boolean') return jsonResponse({ error: 'بيانات الخطة غير صالحة.' }, 400);
   const { error } = await context.supabase.rpc('admin_upsert_plan', {
@@ -690,7 +753,7 @@ async function contentData(supabase: SupabaseClient) {
   const [banners, professionals] = await Promise.all([
     supabase.from('public_banners').select('id, title, body, destination_url, active, starts_at, ends_at').order('created_at', { ascending: false }).limit(100),
     supabase.from('profiles').select('user_id, full_name, category, status, wilaya, specialty, directory_visible')
-      .in('category', ['doctor', 'lab', 'pharmacy']).order('created_at', { ascending: false }).limit(100),
+      .in('category', ['doctor', 'lab', 'pharmacy', 'radiology']).order('created_at', { ascending: false }).limit(100),
   ]);
   if (banners.error || professionals.error) return jsonResponse({ error: 'تعذر تحميل محتوى المنصة والدليل.' }, 500);
   return jsonResponse({ banners: banners.data ?? [], professionals: professionals.data ?? [] });

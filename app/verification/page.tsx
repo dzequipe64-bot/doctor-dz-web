@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getAuth, onAuthStateChanged, type User } from 'firebase/auth';
 import { getFirebaseApp } from '@/lib/firebase';
 import { invokeFirebaseFunction, requireSupabaseClient } from '@/lib/supabase';
+import { algerianWilayas } from '@/lib/wilayas';
 
 type VerificationStatus = {
   status: 'pending' | 'approved' | 'rejected';
@@ -13,7 +14,7 @@ type VerificationStatus = {
   category: string;
 } | null;
 
-const categoryNames: Record<string, string> = { doctor: 'طبيب', lab: 'مختبر', pharmacy: 'صيدلية' };
+const categoryNames: Record<string, string> = { doctor: 'طبيب', lab: 'مختبر', pharmacy: 'صيدلية', radiology: 'مركز أشعة' };
 const documentGuidance: Record<string, { type: string; placeholder: string; note: string }> = {
   doctor: {
     type: 'نوع وثيقة ممارسة الطب',
@@ -29,6 +30,11 @@ const documentGuidance: Record<string, { type: string; placeholder: string; note
     type: 'نوع ترخيص الصيدلية',
     placeholder: 'مثال: رخصة استغلال الصيدلية أو اعتماد النشاط',
     note: 'أرفق رخصة استغلال الصيدلية أو وثيقة اعتماد النشاط باسم الصيدلية.',
+  },
+  radiology: {
+    type: 'نوع ترخيص مركز الأشعة',
+    placeholder: 'مثال: رخصة استغلال مركز الأشعة أو اعتماد النشاط',
+    note: 'أرفق رخصة استغلال مركز الأشعة أو وثيقة اعتماد النشاط باسم الجهة المهنية.',
   },
 };
 
@@ -50,6 +56,14 @@ export default function VerificationPage() {
   const [statusError, setStatusError] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
   const [licenseType, setLicenseType] = useState('');
+  const [centerName, setCenterName] = useState('');
+  const [profileWilaya, setProfileWilaya] = useState('');
+  const [responsibleName, setResponsibleName] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [centerWilaya, setCenterWilaya] = useState('');
+  const [commune, setCommune] = useState('');
+  const [streetAddress, setStreetAddress] = useState('');
+  const [equipmentSummary, setEquipmentSummary] = useState('');
   const [document, setDocument] = useState<File | null>(null);
   const documentRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -59,11 +73,14 @@ export default function VerificationPage() {
   const refresh = async (activeUser: User) => {
     const supabase = requireSupabaseClient();
     const { data: profile, error: profileError } = await supabase
-      .from('profiles').select('app_role, category, status').eq('user_id', activeUser.uid).maybeSingle();
+      .from('profiles').select('app_role, category, status, full_name, wilaya').eq('user_id', activeUser.uid).maybeSingle();
     if (profileError) throw new Error('تعذر تحميل ملف الحساب المهني.');
     if (!profile) throw new Error('لم يُعثر على ملف Doctor DZ لهذا الحساب.');
     setCategory(profile.category);
     setProfileStatus(profile.status);
+    setCenterName(profile.full_name ?? '');
+    setProfileWilaya(profile.wilaya ?? '');
+    setCenterWilaya((current) => current || profile.wilaya || '');
     setStatusError('');
     try {
       const { data, error: statusRequestError } = await invokeFirebaseFunction(activeUser, 'admin-operations', {
@@ -132,6 +149,14 @@ export default function VerificationPage() {
       const form = new FormData();
       form.set('license_number', licenseNumber.trim());
       form.set('license_type', licenseType.trim());
+      if (category === 'radiology') {
+        form.set('responsible_person_name', responsibleName.trim());
+        form.set('contact_phone', contactPhone.trim());
+        form.set('center_wilaya', centerWilaya.trim());
+        form.set('commune', commune.trim());
+        form.set('street_address', streetAddress.trim());
+        form.set('equipment_summary', equipmentSummary.trim());
+      }
       form.set('document', document);
       const { data, error: requestError } = await requireSupabaseClient().functions.invoke('admin-operations', {
         body: form,
@@ -153,6 +178,11 @@ export default function VerificationPage() {
       setMessage('تم استلام طلبك بأمان. ستظهر حالة المراجعة هنا بعد إرسال القرار.');
       setLicenseNumber('');
       setLicenseType('');
+      setResponsibleName('');
+      setContactPhone('');
+      setCommune('');
+      setStreetAddress('');
+      setEquipmentSummary('');
       setDocument(null);
       const picker = documentRef.current;
       if (picker) picker.value = '';
@@ -166,7 +196,7 @@ export default function VerificationPage() {
   const canSubmit = category in categoryNames && profileStatus === 'pending' && submission?.status !== 'pending';
   const guidance = documentGuidance[category];
   const date = submission?.submitted_at
-    ? new Intl.DateTimeFormat('ar-DZ', { dateStyle: 'long' }).format(new Date(submission.submitted_at))
+    ? new Intl.DateTimeFormat('ar-DZ-u-nu-latn', { dateStyle: 'long' }).format(new Date(submission.submitted_at))
     : '';
 
   return (
@@ -183,6 +213,7 @@ export default function VerificationPage() {
           <p className="verification-kicker">الاعتماد المهني</p>
           <h1>إرسال مستند التحقق</h1>
           <p className="verification-intro">أرسل رقم الترخيص ووثيقته لإتمام مراجعة الحساب. لن تُعرض هذه الوثيقة إلا لمسؤول مخوّل عبر رابط خاص قصير الصلاحية.</p>
+          <p className="verification-intro">حسابك محفوظ على هذا الجهاز: يمكنك إغلاق الصفحة والعودة لمتابعة التوثيق دون إعادة التسجيل.</p>
 
           {loading ? <Notice>جارٍ التحقق من الحساب…</Notice> : !user ? (
             <div className="verification-state">
@@ -204,7 +235,14 @@ export default function VerificationPage() {
               {submission?.status === 'pending' && (
                 <Notice>طلبك قيد المراجعة منذ {date}. لا حاجة لإرساله مرة أخرى؛ يمكنك العودة لاحقاً لمتابعة الحالة.</Notice>
               )}
-              {submission?.status === 'approved' && <Notice kind="success">تم اعتماد حسابك المهني. يمكنك متابعة استخدام خدمات Doctor DZ.</Notice>}
+              {submission?.status === 'approved' && (
+                <Notice kind="success">
+                  تم اعتماد حسابك المهني. يمكنك متابعة استخدام خدمات Doctor DZ.
+                  {category === 'radiology' && (
+                    <> <Link className="font-black underline underline-offset-4" href="/radiology">الانتقال إلى بوابة مركز الأشعة</Link></>
+                  )}
+                </Notice>
+              )}
               {submission?.status === 'rejected' && (
                 <Notice kind="error">
                   <strong>لم يُعتمد الطلب السابق.</strong>
@@ -212,12 +250,38 @@ export default function VerificationPage() {
                   <span> أرسل مستنداً مصححاً لبدء مراجعة جديدة.</span>
                 </Notice>
               )}
-              {!categoryNames[category] && <Notice kind="error">هذا النموذج متاح لحسابات الأطباء والمختبرات والصيدليات فقط.</Notice>}
+              {!categoryNames[category] && <Notice kind="error">هذا النموذج متاح للحسابات المهنية المعتمدة فقط.</Notice>}
               {profileStatus === 'blocked' && <Notice kind="error">الحساب متوقف حالياً. تواصل مع الدعم قبل إرسال مستندات أخرى.</Notice>}
               {profileStatus === 'ready' && submission?.status !== 'approved' && <Notice kind="success">الحساب نشط بالفعل ولا يحتاج إلى مستند تحقق جديد.</Notice>}
               {canSubmit && (
                 <form className="verification-form" onSubmit={submit}>
                   <p className="text-sm leading-7 text-slate-600">{guidance?.note}</p>
+                  {category === 'radiology' && (
+                    <>
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                        <span className="block text-xs font-bold text-slate-500">اسم المركز المسجّل</span>
+                        <strong>{centerName || 'غير متاح'}</strong>
+                      </div>
+                      <label htmlFor="responsible-name">اسم الشخص المسؤول</label>
+                      <input id="responsible-name" value={responsibleName} onChange={(event) => setResponsibleName(event.target.value)} maxLength={160} required placeholder="الاسم الكامل لمسؤول المركز" />
+                      <label htmlFor="contact-phone">هاتف الاتصال المسؤول</label>
+                      <input id="contact-phone" value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} maxLength={32} minLength={6} required type="tel" autoComplete="tel" placeholder="+213 5xx xx xx xx" />
+                      <label htmlFor="center-wilaya">ولاية المركز</label>
+                      <select id="center-wilaya" value={centerWilaya} onChange={(event) => setCenterWilaya(event.target.value)} required>
+                        <option value="">اختر الولاية</option>
+                        {algerianWilayas.map((item) => <option key={item} value={item}>{item}</option>)}
+                      </select>
+                      {profileWilaya && centerWilaya !== profileWilaya && (
+                        <small>ستُحدّث هذه الولاية بيانات موقع حساب المركز المهني.</small>
+                      )}
+                      <label htmlFor="center-commune">البلدية</label>
+                      <input id="center-commune" value={commune} onChange={(event) => setCommune(event.target.value)} maxLength={120} required placeholder="اسم بلدية المركز" />
+                      <label htmlFor="street-address">عنوان الشارع</label>
+                      <input id="street-address" value={streetAddress} onChange={(event) => setStreetAddress(event.target.value)} maxLength={300} required placeholder="الحي، اسم الشارع، رقم المؤسسة إن وجد" />
+                      <label htmlFor="equipment-summary">ملخص معلوماتي للأجهزة (اختياري)</label>
+                      <textarea id="equipment-summary" value={equipmentSummary} onChange={(event) => setEquipmentSummary(event.target.value)} maxLength={500} rows={3} placeholder="ملخص موجز فقط؛ لا يُنشئ هذا الحقل جرداً للأجهزة." />
+                    </>
+                  )}
                   <label htmlFor="license-type">{guidance?.type ?? 'نوع الترخيص أو الجهة المانحة'}</label>
                   <input id="license-type" value={licenseType} onChange={(event) => setLicenseType(event.target.value)} maxLength={100} required placeholder={guidance?.placeholder ?? 'أدخل نوع الترخيص'} />
                   <label htmlFor="license-number">رقم الترخيص</label>
@@ -234,7 +298,7 @@ export default function VerificationPage() {
                       if (selected && selected.size > 5 * 1024 * 1024) {
                         setDocument(null);
                         event.target.value = '';
-                        setError('حجم المستند يتجاوز الحد الأقصى البالغ ٥ ميغابايت.');
+                        setError('حجم المستند يتجاوز الحد الأقصى البالغ 5 ميغابايت.');
                         return;
                       }
                       if (selected && !['application/pdf', 'image/jpeg', 'image/png'].includes(selected.type)) {
@@ -247,7 +311,7 @@ export default function VerificationPage() {
                       setDocument(selected);
                     }}
                   />
-                  <small>الحد الأقصى ٥ ميغابايت. الصيغ المقبولة: PDF وJPG وPNG.</small>
+                  <small>الحد الأقصى 5 ميغابايت. الصيغ المقبولة: PDF وJPG وPNG.</small>
                   <button type="submit" className="verification-action" disabled={busy || !document}>{busy ? 'جارٍ الإرسال…' : 'إرسال للمراجعة الآمنة'}</button>
                 </form>
               )}

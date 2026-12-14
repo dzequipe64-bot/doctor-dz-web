@@ -37,6 +37,12 @@ function getFirebaseAuth() {
   return getAuth(app);
 }
 
+export function createServiceRoleClient() {
+  return createClient(requiredEnv('SUPABASE_URL'), requiredEnv('SUPABASE_SERVICE_ROLE_KEY'), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
 export function getBearerToken(request: Request) {
   return request.headers.get('x-firebase-token')?.trim() ??
     request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1] ?? '';
@@ -61,9 +67,7 @@ export async function authorizeRequest(request: Request): Promise<{
     throw new Response('بيانات صلاحية حساب Doctor DZ غير موجودة.', { status: 403 });
   }
 
-  const supabase = createClient(requiredEnv('SUPABASE_URL'), requiredEnv('SUPABASE_SERVICE_ROLE_KEY'), {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  const supabase = createServiceRoleClient();
   const userSupabase = createClient(requiredEnv('SUPABASE_URL'), requiredEnv('SUPABASE_ANON_KEY'), {
     accessToken: async () => token,
     auth: { persistSession: false, autoRefreshToken: false },

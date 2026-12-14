@@ -9,7 +9,7 @@ async function handler(request: Request) {
     const { decoded, supabase } = await authorizeRequest(request);
     const { data, error } = await supabase
       .from('subscriptions')
-      .select('status, ends_at, plan:subscription_plans(name, audience)')
+      .select('status, source, ends_at, plan:subscription_plans(name, audience)')
       .eq('user_id', decoded.uid)
       .eq('status', 'active')
       .lte('starts_at', new Date().toISOString())
@@ -20,7 +20,7 @@ async function handler(request: Request) {
     if (error) return jsonResponse({ error: 'تعذر تحميل حالة الاشتراك.' }, 500);
     return jsonResponse({
       active: Boolean(data),
-      subscription: data ? { status: data.status, ends_at: data.ends_at, plan: data.plan } : null,
+      subscription: data ? { status: data.status, source: data.source, ends_at: data.ends_at, plan: data.plan } : null,
     });
   } catch (error) {
     if (error instanceof Response) return jsonResponse({ error: await error.text() }, error.status);

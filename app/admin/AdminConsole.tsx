@@ -26,6 +26,12 @@ type Verification = {
   license_number: string;
   license_type: string;
   submitted_at: string;
+  responsible_person_name: string | null;
+  contact_phone: string | null;
+  center_wilaya: string | null;
+  commune: string | null;
+  street_address: string | null;
+  equipment_summary: string | null;
   applicant: { user_id: string; full_name: string; email: string | null; category: string } | null;
 };
 type AdminUser = {
@@ -55,7 +61,7 @@ type Dashboard = {
   verifications: Verification[];
   audit: AuditEntry[];
 };
-type SessionState = 'checking' | 'signed-out' | 'not-admin' | 'totp-required' | 'ready';
+type SessionState = 'checking' | 'signed-out' | 'auth-error' | 'not-admin' | 'totp-required' | 'ready';
 type TotpSecret = Awaited<ReturnType<typeof TotpMultiFactorGenerator.generateSecret>>;
 
 const sectionLabels: Record<AdminSection, string> = {
@@ -72,6 +78,8 @@ const categoryLabels: Record<string, string> = {
   doctor: 'طبيب',
   lab: 'مختبر',
   pharmacy: 'صيدلية',
+  doctor_staff: 'موظف عيادة',
+  radiology: 'مركز أشعة',
 };
 const statusLabels: Record<ProfileStatus, string> = {
   ready: 'نشط',
@@ -81,6 +89,16 @@ const statusLabels: Record<ProfileStatus, string> = {
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'تعذر إكمال العملية. حاول مجدداً.';
+}
+
+function normalizeTotpCode(value: string) {
+  return value
+    .replace(/[٠-٩۰-۹]/g, (digit) => {
+      const code = digit.charCodeAt(0);
+      return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
+    })
+    .replace(/\D/g, '')
+    .slice(0, 6);
 }
 
 async function invokeAdmin(body: Record<string, unknown>) {
@@ -137,13 +155,14 @@ function LoadingMark() {
 }
 
 function stamp(value: string) {
-  return new Intl.DateTimeFormat('ar-DZ', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+  return new Intl.DateTimeFormat('ar-DZ-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 }
 
 export default function AdminConsole({ redirectAfterMfa = false }: { redirectAfterMfa?: boolean }) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [sessionState, setSessionState] = useState<SessionState>(redirectAfterMfa ? 'signed-out' : 'checking');
+  const [authRetryVersion, setAuthRetryVersion] = useState(0);
   const [section, setSection] = useState<AdminSection>('overview');
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -187,13 +206,13 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
         }
         const firebaseClaim = token.claims.firebase as Record<string, unknown> | undefined;
         setSessionState(firebaseClaim?.sign_in_second_factor === 'totp' ? 'ready' : 'totp-required');
-      } catch {
-        setError('تعذر التحقق من صلاحية الحساب. سجّل الدخول مجدداً.');
-        setSessionState('signed-out');
+      } catch (caught) {
+        setError(getErrorMessage(caught));
+        setSessionState('auth-error');
       }
     });
     return unsubscribe;
-  }, []);
+  }, [authRetryVersion]);
 
   useEffect(() => {
     if (redirectAfterMfa && sessionState === 'ready') router.replace('/admin');
@@ -401,7 +420,7 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
             {resolver ? (
               <form onSubmit={finishTotpSignIn} className="admin-auth-form">
                 <label htmlFor="signin-totp">رمز المصادقة الحالي</label>
-                <input id="signin-totp" dir="ltr" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={totpCode} onChange={(event) => setTotpCode(event.target.value)} required />
+                <input id="signin-totp" dir="ltr" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={totpCode} onChange={(event) => { setError(''); setTotpCode(normalizeTotpCode(event.target.value)); }} onInvalid={() => setError('أدخل رمز المصادقة كاملاً، 6 أرقام.')} required />
                 <button className="admin-primary" disabled={busy}>{busy ? <LoadingMark /> : 'التحقق والدخول'}</button>
               </form>
             ) : (
@@ -424,6 +443,21 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
             <p className="admin-gate-copy">لا تمنح واجهة المتصفح أي صلاحيات. تُدار صلاحية الإدارة حصراً من جهة الخادم بواسطة مسؤول مخوّل.</p>
             <button type="button" className="admin-secondary" onClick={() => void logout()}>تسجيل الخروج</button>
             <Link className="admin-return" href="/">العودة إلى Doctor DZ</Link>
+          </section>
+        ) : sessionState === 'auth-error' ? (
+          <section className="admin-gate">
+            <div className="admin-gate-mark"><Icon name="shield" /></div>
+            <p className="admin-eyebrow">تعذر استكمال التحقق</p>
+            <h1>لم تكتمل مزامنة صلاحيات الإدارة</h1>
+            {error && <Notice>{error}</Notice>}
+            <div className="admin-gate-actions">
+              <button type="button" className="admin-primary" onClick={() => {
+                setError('');
+                setSessionState('checking');
+                setAuthRetryVersion((version) => version + 1);
+              }}>إعادة المحاولة دون تسجيل الدخول مجدداً</button>
+              <button type="button" className="admin-secondary" onClick={() => void logout()}>تسجيل الخروج</button>
+            </div>
           </section>
         ) : sessionState === 'totp-required' ? (
           <section className="admin-gate">
@@ -586,6 +620,15 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
                               <span>رقم الترخيص</span><code dir="ltr">{entry.license_number}</code>
                               <button type="button" className="admin-secondary small" onClick={() => void openLicense(entry.id)}>فتح المستند الآمن</button>
                             </div>
+                            {entry.category === 'radiology' && (
+                              <div className="mt-3 grid gap-2 rounded-xl border border-sky-100 bg-sky-50/50 p-3 text-sm leading-7 text-slate-700">
+                                <strong>بيانات مركز الأشعة</strong>
+                                <span><b>اسم المركز:</b> {entry.applicant?.full_name ?? 'غير متاح'}</span>
+                                <span><b>الشخص المسؤول:</b> {entry.responsible_person_name ?? 'غير متاح'} · <b>التواصل:</b> <span dir="ltr">{entry.contact_phone ?? 'غير متاح'}</span></span>
+                                <span><b>الموقع:</b> {[entry.center_wilaya, entry.commune, entry.street_address].filter(Boolean).join('، ') || 'غير متاح'}</span>
+                                {entry.equipment_summary && <span><b>ملخص معلوماتي للأجهزة:</b> {entry.equipment_summary}</span>}
+                              </div>
+                            )}
                             <label className="admin-reason-field" htmlFor={`reason-${entry.id}`}>سبب القرار عند الرفض</label>
                             <textarea id={`reason-${entry.id}`} rows={2} maxLength={500} placeholder="مثال: صورة غير واضحة؛ أعد رفع نسخة مقروءة من الترخيص." />
                             <div className="admin-review-actions">
@@ -595,7 +638,7 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
                           </article>
                         ))}
                       </div>
-                    ) : <div className="admin-empty"><span>✓</span><h3>{dashboard ? 'الطابور خالٍ حالياً' : 'تعذر تحميل الطابور'}</h3><p>{dashboard ? 'ستظهر طلبات الأطباء والمختبرات والصيدليات بعد إرسالها.' : 'حدّث الصفحة أو راجع اتصال الخدمة.'}</p></div>}
+                    ) : <div className="admin-empty"><span>✓</span><h3>{dashboard ? 'الطابور خالٍ حالياً' : 'تعذر تحميل الطابور'}</h3><p>{dashboard ? 'ستظهر طلبات الأطباء والمختبرات والصيدليات ومراكز الأشعة بعد إرسالها.' : 'حدّث الصفحة أو راجع اتصال الخدمة.'}</p></div>}
                   </section>
                 )}
 

@@ -17,7 +17,7 @@ let credential;
 if (useGcloudCredential) {
   try {
     execFileSync('gcloud', ['auth', 'print-access-token'], { stdio: 'ignore' });
-  } catch (error) {
+  } catch {
     console.error('Could not use the active gcloud account. Run gcloud auth login and try again.');
     process.exit(1);
   }

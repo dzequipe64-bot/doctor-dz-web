@@ -7,7 +7,7 @@ import { requireSupabaseClient } from '@/lib/supabase';
 import { algerianWilayas } from '@/lib/wilayas';
 
 type Section = 'finance' | 'content' | 'reports';
-type Plan = { id: string; plan_key: string; name: string; description: string; audience: 'patient_advanced' | 'professional_advertising' | 'doctor' | 'pharmacy' | 'lab'; duration_months: 1 | 6 | 12; price_dzd: number; promo_price_dzd: number | null; enabled: boolean };
+type Plan = { id: string; plan_key: string; name: string; description: string; audience: 'patient_advanced' | 'professional_advertising' | 'doctor' | 'pharmacy' | 'lab' | 'radiology'; duration_months: 1 | 6 | 12; price_dzd: number; promo_price_dzd: number | null; enabled: boolean };
 type AdminUser = { user_id: string; full_name: string; category: string; status: string; wilaya: string | null; specialty: string | null; directory_visible: boolean };
 type Banner = { id: string; title: string; body: string; destination_url: string; active: boolean; starts_at: string | null; ends_at: string | null };
 type ManualPaymentRequest = {
@@ -17,7 +17,7 @@ type ManualPaymentRequest = {
   amount_dzd: number | null;
   plan: { name: string } | null;
 };
-type SubscriptionGrantUser = { user_id: string; full_name: string; email: string | null; category: 'doctor' | 'pharmacy' | 'lab' };
+type SubscriptionGrantUser = { user_id: string; full_name: string; email: string | null; category: 'doctor' | 'pharmacy' | 'lab' | 'radiology' };
 
 async function invoke(body: Record<string, unknown>) {
   const app = getFirebaseApp();
@@ -42,8 +42,8 @@ function notice(message: string, error: boolean) {
   return <p role={error ? 'alert' : 'status'} className={`rounded-xl border px-4 py-3 text-sm leading-7 ${error ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>{message}</p>;
 }
 
-function money(value: number) { return `${new Intl.NumberFormat('ar-DZ').format(value)} دج`; }
-function localDateTime(value: string | null) { return value ? new Date(value).toLocaleString('ar-DZ') : '—'; }
+function money(value: number) { return `${new Intl.NumberFormat('ar-DZ-u-nu-latn').format(value)} دج`; }
+function localDateTime(value: string | null) { return value ? new Date(value).toLocaleString('ar-DZ-u-nu-latn') : '—'; }
 function dayString(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; }
 function statusName(value: string) {
   return ({
@@ -162,7 +162,7 @@ function FinancePanel({ nonce, busy, run, reload }: { nonce: number; busy: boole
   const grantSubscription = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const plan = plans.find((candidate) => candidate.id === grantPlanId && candidate.enabled &&
-      ['doctor', 'pharmacy', 'lab'].includes(candidate.audience));
+      ['doctor', 'pharmacy', 'lab', 'radiology'].includes(candidate.audience));
     if (!selectedGrantUser || !plan || grantReason.trim().length < 3) {
       setGrantSearchError('اختر حساباً مهنياً وخطة متاحة، واكتب سبب المنح.');
       return;
@@ -189,8 +189,8 @@ function FinancePanel({ nonce, busy, run, reload }: { nonce: number; busy: boole
       <form key={editing?.id ?? 'new-plan'} className="admin-entity-form" onSubmit={savePlan}>
         <label>معرّف الخطة<input name="plan_key" required minLength={3} maxLength={80} pattern="[a-z0-9_-]+" defaultValue={editing?.plan_key ?? ''} /></label>
         <label>الاسم<input name="name" required minLength={2} maxLength={120} defaultValue={editing?.name ?? ''} /></label>
-        <label>الفئة<select name="audience" defaultValue={editing?.audience ?? 'doctor'}><option value="doctor">الطبيب</option><option value="pharmacy">الصيدلية</option><option value="lab">المخبر</option><option value="patient_advanced">مزايا المريض (خطة سابقة)</option><option value="professional_advertising">المختبر/الصيدلية (خطة سابقة)</option></select></label>
-        <label>المدة<select name="duration" defaultValue={editing?.duration_months ?? 1}><option value={1}>شهر</option><option value={6}>٦ أشهر</option><option value={12}>سنة</option></select></label>
+        <label>الفئة<select name="audience" defaultValue={editing?.audience ?? 'doctor'}><option value="doctor">الطبيب</option><option value="pharmacy">الصيدلية</option><option value="lab">المخبر</option><option value="radiology">مركز الأشعة</option><option value="patient_advanced">مزايا المريض (خطة سابقة)</option><option value="professional_advertising">المختبر/الصيدلية (خطة سابقة)</option></select></label>
+        <label>المدة<select name="duration" defaultValue={editing?.duration_months === 12 ? 12 : 1}><option value={1}>شهر</option><option value={12}>سنة</option></select></label>
         <label>السعر الأساسي (دج)<input name="price" type="number" min={1} max={100000000} step={1} required defaultValue={editing?.price_dzd ?? ''} /></label>
         <label>السعر الترويجي (اختياري)<input name="promo" type="number" min={1} max={100000000} step={1} defaultValue={editing?.promo_price_dzd ?? ''} /></label>
         <label className="admin-form-wide">الوصف<input name="description" maxLength={1000} defaultValue={editing?.description ?? ''} /></label>
@@ -200,7 +200,7 @@ function FinancePanel({ nonce, busy, run, reload }: { nonce: number; busy: boole
       {loadError && notice(loadError, true)}
       {loadingData && <p role="status" className="admin-empty-inline">جارٍ تحميل الخطط والسجلات المالية…</p>}
       <div className="admin-record-list">{plans.map((plan) => <article className="admin-record" key={plan.id}>
-        <div><strong>{plan.name}</strong><span>{({ doctor: 'للطبيب', pharmacy: 'للصيدلية', lab: 'للمخبر', patient_advanced: 'للمريض (سابق)', professional_advertising: 'للمهنيين (سابق)' })[plan.audience]} · {plan.duration_months === 1 ? 'شهري' : plan.duration_months === 6 ? '٦ أشهر' : 'سنوي'} · {money(plan.promo_price_dzd ?? plan.price_dzd)}</span></div>
+        <div><strong>{plan.name}</strong><span>{({ doctor: 'للطبيب', pharmacy: 'للصيدلية', lab: 'للمخبر', radiology: 'لمركز الأشعة', patient_advanced: 'للمريض (سابق)', professional_advertising: 'للمهنيين (سابق)' })[plan.audience]} · {plan.duration_months === 1 ? 'شهري' : plan.duration_months === 6 ? '6 أشهر' : 'سنوي'} · {money(plan.promo_price_dzd ?? plan.price_dzd)}</span></div>
         <span className={`admin-status-chip ${plan.enabled ? 'status-ready' : 'status-blocked'}`}>{plan.enabled ? 'منشورة' : 'معطلة'}</span>
         <button className="admin-secondary small" type="button" onClick={() => setEditing(plan)}>تعديل</button>
       </article>)}</div>
@@ -228,7 +228,7 @@ function FinancePanel({ nonce, busy, run, reload }: { nonce: number; busy: boole
           onClick={() => { setSelectedGrantUser(candidate); setGrantSearchError(''); }}
         >
           <strong>{candidate.full_name}</strong>
-          <span>{candidate.email ?? candidate.user_id} · {({ doctor: 'طبيب', lab: 'مخبر', pharmacy: 'صيدلية' })[candidate.category]}</span>
+          <span>{candidate.email ?? candidate.user_id} · {({ doctor: 'طبيب', lab: 'مخبر', pharmacy: 'صيدلية', radiology: 'مركز أشعة' })[candidate.category]}</span>
         </button>)}
       </div>}
       {selectedGrantUser && <form className="admin-entity-form admin-grant-subscription" onSubmit={grantSubscription}>
@@ -312,7 +312,7 @@ function ManualPaymentReview({ request, busy, run }: {
 
   const review = (decision: 'approved' | 'rejected') => {
     if (decision === 'rejected' && reason.trim().length < 3) {
-      setError('اكتب سبب الرفض (٣ أحرف على الأقل).');
+      setError('اكتب سبب الرفض (3 أحرف على الأقل).');
       return;
     }
     const confirmation = decision === 'approved'
@@ -392,7 +392,7 @@ function ContentPanel({ nonce, busy, run }: { nonce: number; busy: boolean; run:
     </section>
     <section className="admin-panel admin-full-panel">
       <div className="admin-panel-heading"><div><span className="admin-section-index">دليل الخدمات</span><h2>ظهور بيانات المهنيين</h2></div><span className="admin-quiet-chip">حقول عامة محدودة</span></div>
-      <p className="admin-monitor-note">يُعرض الاسم والفئة والولاية والتخصص الاختياري فقط. لا يُنشر البريد أو الهاتف أو Firebase UID أو أي معلومة طبية. لا يظهر إلا الحساب المهني الموثّق.</p>
+      <p className="admin-monitor-note">يُعرض الاسم والفئة والولاية والتخصص، وما أضافه المهني بنفسه في ملفه التعريفي (صورة وشعار وعنوان وهاتف وخدمات وتجارب). لا يُنشر بريد الحساب أو Firebase UID أو أي معلومة طبية. لا يظهر إلا الحساب المهني الموثّق.</p>
       {professionals.map((profile) => <DirectoryEditor key={profile.user_id} profile={profile} busy={busy} onSave={(values) => run(async () => {
         await invoke({ action: 'set-directory-profile', user_id: profile.user_id, ...values });
       }, 'تم تحديث بيانات الدليل وتسجيل الإجراء.')} />)}
@@ -405,7 +405,7 @@ function DirectoryEditor({ profile, busy, onSave }: { profile: AdminUser; busy: 
   const [wilaya, setWilaya] = useState(profile.wilaya ?? '');
   const [specialty, setSpecialty] = useState(profile.specialty ?? '');
   const [visible, setVisible] = useState(profile.directory_visible);
-  const label = profile.category === 'lab' ? 'مختبر' : profile.category === 'pharmacy' ? 'صيدلية' : 'طبيب';
+  const label = profile.category === 'lab' ? 'مختبر' : profile.category === 'pharmacy' ? 'صيدلية' : profile.category === 'radiology' ? 'مركز أشعة' : 'طبيب';
   return <form className="admin-directory-row" onSubmit={(event) => { event.preventDefault(); void onSave({ visible, wilaya, specialty }); }}>
     <div className="admin-directory-ident"><strong>{profile.full_name}</strong><span>{label} · {profile.status === 'ready' ? 'موثّق' : 'غير موثّق'}</span></div>
     <label>الولاية<select value={wilaya} onChange={(event) => setWilaya(event.target.value)}><option value="">غير محددة</option>{algerianWilayas.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>

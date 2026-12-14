@@ -45,6 +45,23 @@ type ConsentEvent = {
   expires_at: string;
   created_at: string;
 };
+type ReferralConsent = {
+  id: string;
+  doctor_name: string;
+  expires_at: string;
+  used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+};
+type PatientConversation = {
+  id: string;
+  doctor_name: string;
+  status: 'active' | 'closed';
+  last_message: string | null;
+  unread_count: number;
+  updated_at: string;
+};
+type ConversationMessage = { id: string; sender_id: string; body: string; read_at: string | null; created_at: string };
 type MedicalDocument = {
   id: string;
   storage_path: string;
@@ -64,7 +81,7 @@ const localInputDateTime = () => {
   const date = new Date();
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
-const arabicDate = (value: string) => new Intl.DateTimeFormat('ar-DZ', {
+const arabicDate = (value: string) => new Intl.DateTimeFormat('ar-DZ-u-nu-latn', {
   dateStyle: 'medium',
   timeStyle: 'short',
 }).format(new Date(value));
@@ -158,6 +175,24 @@ export default function MedicationWorkspace({ patientId, user }: { patientId: st
   const [newMedication, setNewMedication] = useState({ name: '', dosage: '', instructions: '', frequency: '1', start: currentDate(), end: '' });
   const [authorizationDoctorCode, setAuthorizationDoctorCode] = useState('');
   const [oneTimeCode, setOneTimeCode] = useState('');
+  const [workspaceDoctorCode, setWorkspaceDoctorCode] = useState('');
+  const [workspaceCode, setWorkspaceCode] = useState('');
+  const [workspaceConsentId, setWorkspaceConsentId] = useState('');
+  const [referralDoctorCode, setReferralDoctorCode] = useState('');
+  const [referralCode, setReferralCode] = useState('');
+  const [referralConsentId, setReferralConsentId] = useState('');
+  const [referralConsents, setReferralConsents] = useState<ReferralConsent[]>([]);
+  const [referralConsentsLoading, setReferralConsentsLoading] = useState(false);
+  const [referralConsentsError, setReferralConsentsError] = useState('');
+  const [conversationDoctorCode, setConversationDoctorCode] = useState('');
+  const [patientConversations, setPatientConversations] = useState<PatientConversation[]>([]);
+  const [selectedConversationId, setSelectedConversationId] = useState('');
+  const [conversationMessages, setConversationMessages] = useState<ConversationMessage[]>([]);
+  const [conversationDraft, setConversationDraft] = useState('');
+  const [conversationsLoading, setConversationsLoading] = useState(false);
+  const [conversationMessagesLoading, setConversationMessagesLoading] = useState(false);
+  const [conversationError, setConversationError] = useState('');
+  const [conversationListError, setConversationListError] = useState('');
   const [reminderInputs, setReminderInputs] = useState<Record<string, string>>({});
   const [pushConsent, setPushConsent] = useState(false);
   const [pushActive, setPushActive] = useState(false);
@@ -200,7 +235,62 @@ export default function MedicationWorkspace({ patientId, user }: { patientId: st
     }
   }, [patientId]);
 
+  const loadReferralConsents = useCallback(async () => {
+    setReferralConsentsLoading(true);
+    setReferralConsentsError('');
+    try {
+      const result = await medicalAction(user, 'list_referral_consents', {});
+      if (!Array.isArray(result?.data)) throw new Error('استجابة أذونات الإحالة غير صالحة.');
+      setReferralConsents(result.data as ReferralConsent[]);
+    } catch (caught) {
+      setReferralConsentsError(messageOf(caught));
+    } finally {
+      setReferralConsentsLoading(false);
+    }
+  }, [user]);
+
+  const loadPatientConversations = useCallback(async () => {
+    setConversationsLoading(true);
+    setConversationListError('');
+    try {
+      const result = await medicalAction(user, 'list_conversations', {});
+      if (!Array.isArray(result?.data)) throw new Error('استجابة المحادثات غير صالحة.');
+      const rows = result.data as PatientConversation[];
+      setPatientConversations(rows);
+      setSelectedConversationId((current) => current && rows.some((row) => row.id === current) ? current : rows[0]?.id ?? '');
+    } catch (caught) {
+      setConversationListError(messageOf(caught));
+    } finally {
+      setConversationsLoading(false);
+    }
+  }, [user]);
+
+  const loadPatientMessages = useCallback(async (conversationId: string) => {
+    if (!conversationId) return;
+    setConversationMessagesLoading(true);
+    setConversationError('');
+    setConversationMessages([]);
+    try {
+      const result = await medicalAction(user, 'get_messages', { p_conversation_id: conversationId });
+      if (!Array.isArray(result?.data)) throw new Error('استجابة الرسائل غير صالحة.');
+      setConversationMessages(result.data as ConversationMessage[]);
+    } catch (caught) {
+      setConversationError(messageOf(caught));
+    } finally {
+      setConversationMessagesLoading(false);
+    }
+  }, [user]);
+
   useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => { void loadReferralConsents(); }, [loadReferralConsents]);
+  useEffect(() => { void loadPatientConversations(); }, [loadPatientConversations]);
+  useEffect(() => {
+    if (!selectedConversationId) return;
+    void (async () => {
+      await loadPatientMessages(selectedConversationId);
+      await loadPatientConversations();
+    })();
+  }, [loadPatientConversations, loadPatientMessages, selectedConversationId]);
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
     void navigator.serviceWorker.getRegistration('/').then(async (registration) => {
@@ -222,6 +312,7 @@ export default function MedicationWorkspace({ patientId, user }: { patientId: st
     }
     return counts;
   }, [takenLogs]);
+  const selectedPatientConversation = patientConversations.find((conversation) => conversation.id === selectedConversationId) ?? null;
 
   async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -306,6 +397,125 @@ export default function MedicationWorkspace({ patientId, user }: { patientId: st
       await loadData();
     } catch (caught) { setError(messageOf(caught)); }
     finally { setBusy(''); }
+  }
+
+  async function issueWorkspaceConsent(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy('workspace-consent'); setError(''); setNotice(''); setWorkspaceCode('');
+    try {
+      const code = makeAuthorizationCode();
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60_000);
+      const issued = await medicalAction(user, 'issue_workspace_consent', {
+        p_code_hash: await sha256(code),
+        p_doctor_code: workspaceDoctorCode.trim(),
+        p_expires_at: expiresAt.toISOString(),
+        p_purpose: 'workspace',
+      });
+      setWorkspaceConsentId(typeof issued?.data === 'string' ? issued.data : '');
+      setWorkspaceCode(code);
+      setWorkspaceDoctorCode('');
+      setNotice('أُصدر إذن مساحة الطبيب للطبيب المحدد. يمكنك إلغاء صلاحيته من نفس المسار.');
+    } catch (caught) { setError(messageOf(caught)); }
+    finally { setBusy(''); }
+  }
+
+  async function revokeWorkspaceConsent() {
+    if (!workspaceConsentId) return;
+    setBusy('workspace-revoke'); setError(''); setNotice('');
+    try {
+      await medicalAction(user, 'revoke_workspace_consent', { p_consent_id: workspaceConsentId });
+      setWorkspaceConsentId('');
+      setWorkspaceCode('');
+      setNotice('أُلغي إذن مساحة الطبيب الحالي.');
+    } catch (caught) { setError(messageOf(caught)); }
+    finally { setBusy(''); }
+  }
+
+  async function issueReferralConsent(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy('referral-consent'); setError(''); setNotice(''); setReferralCode('');
+    try {
+      const code = makeAuthorizationCode();
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60_000);
+      const issued = await medicalAction(user, 'issue_referral_consent', {
+        p_code_hash: await sha256(code),
+        p_doctor_code: referralDoctorCode.trim(),
+        p_expires_at: expiresAt.toISOString(),
+      });
+      setReferralConsentId(typeof issued?.data === 'string' ? issued.data : '');
+      setReferralCode(code);
+      setReferralDoctorCode('');
+      setNotice('أُصدر إذن إحالة محدود للطبيب المحدد، صالح لمدة 24 ساعة ولمرة واحدة.');
+      void loadReferralConsents();
+    } catch (caught) { setError(messageOf(caught)); }
+    finally { setBusy(''); }
+  }
+
+  async function revokeReferralConsent(consentId: string) {
+    setBusy(`referral-revoke-${consentId}`); setError(''); setNotice('');
+    try {
+      await medicalAction(user, 'revoke_referral_consent', { p_consent_id: consentId });
+      if (referralConsentId === consentId) {
+        setReferralConsentId('');
+        setReferralCode('');
+      }
+      setNotice('أُلغي إذن الإحالة، ولم يعد بإمكان الطبيب المستقبِل فتح تفاصيلها.');
+      await loadReferralConsents();
+    } catch (caught) { setError(messageOf(caught)); }
+    finally { setBusy(''); }
+  }
+
+  async function startDoctorConversation(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy('conversation-start'); setConversationError(''); setConversationListError(''); setError(''); setNotice('');
+    try {
+      const started = await medicalAction(user, 'start_conversation', {
+        p_doctor_code: conversationDoctorCode.trim(),
+      });
+      if (typeof started?.data !== 'string') throw new Error('تعذر إنشاء المحادثة.');
+      const conversationId = started.data;
+      setConversationDoctorCode('');
+      setSelectedConversationId(conversationId);
+      setNotice('تم فتح محادثة خاصة مع الطبيب الموثّق. لا تستخدمها للطوارئ الطبية.');
+      await loadPatientConversations();
+      setSelectedConversationId(conversationId);
+    } catch (caught) {
+      setConversationListError(messageOf(caught));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function sendPatientMessage(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedConversationId || !conversationDraft.trim()) return;
+    setBusy('conversation-message'); setConversationError('');
+    try {
+      await medicalAction(user, 'send_message', {
+        p_conversation_id: selectedConversationId,
+        p_body: conversationDraft,
+      });
+      setConversationDraft('');
+      await loadPatientMessages(selectedConversationId);
+      await loadPatientConversations();
+    } catch (caught) {
+      setConversationError(messageOf(caught));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function closePatientConversation(conversationId: string) {
+    setBusy(`conversation-close-${conversationId}`); setConversationError('');
+    try {
+      await medicalAction(user, 'close_conversation', { p_conversation_id: conversationId });
+      setNotice('أُغلقت المحادثة؛ يمكنك بدء محادثة جديدة مع الطبيب عند الحاجة.');
+      await loadPatientConversations();
+    } catch (caught) {
+      setConversationError(messageOf(caught));
+    } finally {
+      setBusy('');
+    }
   }
 
   async function revokeAuthorization(event: ConsentEvent) {
@@ -627,6 +837,48 @@ export default function MedicationWorkspace({ patientId, user }: { patientId: st
               </ul>}
             </section>
 
+            <section className="mt-6 border-t border-sky-100 pt-5">
+              <h3 className="font-black text-brand-deep">إذن ملف طبي للطبيب</h3>
+              <p className="mt-1 text-sm leading-6 text-slate-600">أصدر رمزاً للطبيب الموثّق لمراجعة ملفك، الفحوص الظاهرة، الأدوية، والاستشارات المسجلة لهذا الإذن فقط. الرمز صالح لمدة تصل إلى 24 ساعة ولا يكشف بياناتك لطبيب آخر.</p>
+              <form onSubmit={issueWorkspaceConsent} className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+                <Field label="رمز الطبيب المهني" required maxLength={40} value={workspaceDoctorCode} onChange={(event) => setWorkspaceDoctorCode(event.target.value.toUpperCase())} placeholder="DZL-…" />
+                <button disabled={busy === 'workspace-consent'} className="focus-ring min-h-12 shrink-0 rounded-xl border border-brand-dark px-4 font-black text-brand-deep hover:bg-sky-50 disabled:opacity-50">{busy === 'workspace-consent' ? 'جارٍ الإصدار…' : 'إصدار إذن الملف'}</button>
+              </form>
+              {workspaceCode && <div className="mt-4 rounded-2xl border border-sky-300 bg-sky-50 p-4" role="status">
+                <p className="font-black text-brand-deep">رمز إذن الملف — أرسله للطبيب المحدد فقط</p>
+                <div className="mt-3 flex flex-wrap items-center gap-2"><code dir="ltr" className="rounded-lg bg-white px-3 py-2 font-mono text-sm font-black text-brand-deep">{workspaceCode}</code><button type="button" onClick={() => void navigator.clipboard.writeText(workspaceCode)} className="focus-ring rounded-lg border border-sky-300 px-3 py-2 text-xs font-bold">نسخ الرمز</button><button type="button" onClick={() => setWorkspaceCode('')} className="focus-ring rounded-lg px-3 py-2 text-xs font-bold">إخفاء الرمز</button>{workspaceConsentId && <button type="button" disabled={busy === 'workspace-revoke'} onClick={() => void revokeWorkspaceConsent()} className="focus-ring rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">إلغاء إذن الملف</button>}</div>
+              </div>}
+            </section>
+
+            <section className="mt-6 border-t border-sky-100 pt-5" aria-labelledby="referral-consent-title">
+              <h3 id="referral-consent-title" className="font-black text-brand-deep">إذن إحالة محدود لطبيب آخر</h3>
+              <p className="mt-1 text-sm leading-6 text-slate-600">أصدر رمزاً لمرة واحدة للطبيب المستقبِل المحدد. سيشاهد الطبيب المستقبِل ملخص الإحالة فقط، وليس ملفك الطبي الكامل. شارك الرمز مع طبيبك المُحيل عبر قناة آمنة، ويمكنك إلغاء الإذن لاحقاً.</p>
+              <form onSubmit={issueReferralConsent} className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+                <Field label="الرمز المهني للطبيب المستقبِل" required maxLength={40} value={referralDoctorCode} onChange={(event) => setReferralDoctorCode(event.target.value.toUpperCase())} placeholder="DZL-…" />
+                <button disabled={busy === 'referral-consent'} className="focus-ring min-h-12 shrink-0 rounded-xl border border-brand-dark px-4 font-black text-brand-deep hover:bg-sky-50 disabled:opacity-50">{busy === 'referral-consent' ? 'جارٍ الإصدار…' : 'إصدار إذن إحالة'}</button>
+              </form>
+              {referralCode && <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4" role="status">
+                <p className="font-black text-amber-950">رمز الإحالة — يظهر مرة واحدة</p>
+                <p className="mt-1 text-xs leading-5 text-amber-900">أرسله فقط للطبيب المُحيل الذي تثق به. يُربط بالطبيب المستقبِل المحدد، ويُستخدم مرة واحدة خلال 24 ساعة.</p>
+                <div className="mt-3 flex flex-wrap items-center gap-2"><code dir="ltr" className="rounded-lg bg-white px-3 py-2 font-mono text-sm font-black text-brand-deep">{referralCode}</code><button type="button" onClick={() => void navigator.clipboard.writeText(referralCode)} className="focus-ring rounded-lg border border-amber-300 px-3 py-2 text-xs font-bold">نسخ الرمز</button><button type="button" onClick={() => setReferralCode('')} className="focus-ring rounded-lg px-3 py-2 text-xs font-bold">إخفاء الرمز</button>{referralConsentId && <button type="button" disabled={busy === `referral-revoke-${referralConsentId}`} onClick={() => void revokeReferralConsent(referralConsentId)} className="focus-ring rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">إلغاء الإذن</button>}</div>
+              </div>}
+              <div className="mt-4 flex items-center justify-between gap-3">
+                <h4 className="text-sm font-black text-brand-deep">أذونات الإحالة الصادرة</h4>
+                <button type="button" onClick={() => void loadReferralConsents()} disabled={referralConsentsLoading} className="focus-ring rounded-lg border border-sky-200 px-3 py-2 text-xs font-bold disabled:opacity-50">تحديث</button>
+              </div>
+              {referralConsentsError && <p role="alert" className="mt-2 text-xs text-red-700">تعذر تحميل أذونات الإحالة: {referralConsentsError}</p>}
+              {referralConsentsLoading ? <p className="mt-3 text-xs text-slate-500">جارٍ تحميل الأذونات…</p> : referralConsents.length > 0 ? <ul className="mt-3 space-y-2">
+                {referralConsents.map((referralConsent) => {
+                  const expired = new Date(referralConsent.expires_at) <= new Date();
+                  const status = referralConsent.revoked_at ? 'ملغى' : referralConsent.used_at ? 'استُخدم — الإذن ما زال قابلاً للإلغاء' : expired ? 'انتهت صلاحية الرمز' : 'بانتظار الاستخدام';
+                  return <li key={referralConsent.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 px-3 py-2 text-xs">
+                    <span>{referralConsent.doctor_name} · {status} · ينتهي {arabicDate(referralConsent.expires_at)}</span>
+                    {!referralConsent.revoked_at && <button type="button" disabled={busy === `referral-revoke-${referralConsent.id}`} onClick={() => void revokeReferralConsent(referralConsent.id)} className="focus-ring rounded-lg px-2 py-1 font-bold text-red-700 hover:bg-red-50">إلغاء</button>}
+                  </li>;
+                })}
+              </ul> : !referralConsentsError && <p className="mt-3 text-xs text-slate-500">لا توجد أذونات إحالة صادرة.</p>}
+            </section>
+
             <section className="mt-6 border-t border-sky-100 pt-5" aria-labelledby="push-title">
               <h3 id="push-title" className="font-black text-brand-deep">تذكيرات تعمل عند إغلاق الموقع</h3>
               <p className="mt-1 text-sm leading-6 text-slate-600">تُرسل عبر Web Push عندما تكون خدمة الجدولة مفعلة. نص الإشعار عام ولا يحتوي اسم الدواء أو معلومات طبية.</p>
@@ -659,6 +911,51 @@ export default function MedicationWorkspace({ patientId, user }: { patientId: st
                 <div className="flex gap-2"><button type="button" disabled={busy === `open-${document.id}`} onClick={() => void openDocument(document)} className="focus-ring rounded-lg border border-sky-200 px-3 py-2 text-xs font-bold text-brand-deep disabled:opacity-50">فتح آمن</button><button type="button" disabled={busy === `delete-${document.id}`} onClick={() => void deleteDocument(document)} className="focus-ring rounded-lg px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50">حذف</button></div>
               </li>)}
             </ul>}
+          </section>
+
+          <section id="messages" className="scroll-mt-5 rounded-[26px] border border-sky-100 bg-white p-5 shadow-sm sm:p-7">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div><p className="text-xs font-black text-sky-700">تواصل خاص</p><h2 className="mt-1 text-xl font-black text-brand-deep">رسائلي مع الأطباء</h2></div>
+              <button type="button" onClick={() => void loadPatientConversations()} disabled={conversationsLoading} className="focus-ring rounded-lg border border-sky-200 px-3 py-2 text-xs font-bold disabled:opacity-50">تحديث</button>
+            </div>
+            <p className="mt-2 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">التواصل داخل المنصة بالرسائل النصية فقط؛ لا تتوفر مكالمات صوتية أو مرئية. هذه الرسائل ليست للطوارئ الطبية، ولا تضمن رداً فورياً، ولا تتضمن مرفقات أو إشعارات فورية.</p>
+            <form onSubmit={startDoctorConversation} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+              <Field label="رمز الطبيب المهني لبدء محادثة" required maxLength={40} value={conversationDoctorCode} onChange={(event) => setConversationDoctorCode(event.target.value.toUpperCase())} placeholder="DZL-…" />
+              <button disabled={busy === 'conversation-start'} className="focus-ring min-h-12 shrink-0 rounded-xl bg-brand-dark px-4 font-black text-white disabled:opacity-50">{busy === 'conversation-start' ? 'جارٍ الفتح…' : 'فتح محادثة'}</button>
+            </form>
+            {conversationListError && <p role="alert" className="mt-3 text-sm text-red-700">{conversationListError}</p>}
+            <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(220px,.7fr)_minmax(0,1.3fr)]">
+              <div className="space-y-2" aria-label="قائمة محادثاتي">
+                {patientConversations.map((conversation) => <button key={conversation.id} type="button" onClick={() => setSelectedConversationId(conversation.id)} aria-pressed={selectedConversationId === conversation.id} className={`focus-ring w-full rounded-xl border p-3 text-right ${selectedConversationId === conversation.id ? 'border-sky-300 bg-sky-50' : 'border-slate-100 bg-white'}`}>
+                  <span className="flex items-center justify-between gap-2"><span className="font-black text-brand-deep">{conversation.doctor_name}</span>{conversation.unread_count > 0 && <span className="rounded-full bg-sky-700 px-2 py-0.5 text-[11px] font-bold text-white">{conversation.unread_count}</span>}</span>
+                  <span className="mt-1 block truncate text-xs text-slate-500">{conversation.last_message || 'لا توجد رسائل بعد'}</span>
+                  <span className="mt-1 block text-[11px] text-slate-400">{conversation.status === 'active' ? 'مفتوحة' : 'مغلقة'} · {arabicDate(conversation.updated_at)}</span>
+                </button>)}
+                {!conversationsLoading && patientConversations.length === 0 && <p className="rounded-xl border border-dashed border-sky-200 p-4 text-center text-xs text-slate-500">ابدأ محادثة بإدخال رمز طبيب موثّق.</p>}
+              </div>
+              <div className="min-h-64 rounded-2xl border border-slate-100 bg-slate-50/50 p-4">
+                {selectedPatientConversation ? <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                    <div><h3 className="font-black text-brand-deep">{selectedPatientConversation.doctor_name}</h3><p className="mt-1 text-xs text-slate-500">{selectedPatientConversation.status === 'active' ? 'محادثة مفتوحة' : 'محادثة مغلقة — للقراءة فقط'}</p></div>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => void loadPatientMessages(selectedConversationId)} disabled={conversationMessagesLoading} className="focus-ring rounded-lg border border-sky-200 px-3 py-2 text-xs font-bold">تحديث الرسائل</button>
+                      {selectedPatientConversation.status === 'active' && <button type="button" onClick={() => void closePatientConversation(selectedConversationId)} disabled={busy === `conversation-close-${selectedConversationId}`} className="focus-ring rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">إغلاق المحادثة</button>}
+                    </div>
+                  </div>
+                  {conversationError && <p role="alert" className="mt-3 text-sm text-red-700">{conversationError}</p>}
+                  <div className="max-h-96 space-y-3 overflow-y-auto py-4" aria-live="polite">
+                    {conversationMessagesLoading ? <p className="text-center text-xs text-slate-500">جارٍ تحميل الرسائل…</p> : conversationMessages.length ? conversationMessages.map((message) => <article key={message.id} className={`max-w-[90%] rounded-2xl p-3 ${message.sender_id === patientId ? 'mr-auto bg-sky-100 text-brand-deep' : 'ml-auto bg-white text-slate-800 shadow-sm'}`}>
+                      <p className="whitespace-pre-wrap break-words text-sm leading-6">{message.body}</p><time className="mt-2 block text-[10px] text-slate-500">{arabicDate(message.created_at)}</time>
+                    </article>) : <p className="text-center text-xs text-slate-500">لا توجد رسائل في هذه المحادثة.</p>}
+                  </div>
+                  {selectedPatientConversation.status === 'active' && <form onSubmit={sendPatientMessage} className="border-t border-slate-200 pt-3">
+                    <label className="sr-only" htmlFor="patient-message-draft">نص الرسالة</label>
+                    <textarea id="patient-message-draft" value={conversationDraft} onChange={(event) => setConversationDraft(event.target.value)} maxLength={4000} required rows={3} placeholder="اكتب رسالة نصية..." className="focus-ring w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" />
+                    <div className="mt-2 flex items-center justify-between gap-3"><span className="text-[11px] text-slate-500">{conversationDraft.length}/4000</span><button disabled={busy === 'conversation-message' || !conversationDraft.trim()} className="focus-ring rounded-xl bg-brand-dark px-4 py-2.5 text-sm font-black text-white disabled:opacity-50">{busy === 'conversation-message' ? 'جارٍ الإرسال…' : 'إرسال'}</button></div>
+                  </form>}
+                </> : <p className="pt-16 text-center text-sm text-slate-500">اختر محادثة لعرض الرسائل.</p>}
+              </div>
+            </div>
           </section>
         </>
       )}

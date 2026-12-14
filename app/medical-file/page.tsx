@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageFrame, Notice, SignInPrompt, useVerifiedProfile } from '@/app/phase2-ui';
+import { PatientRadiologyResults } from '@/app/components/patient-radiology-results';
 import { signOutCurrentUser } from '@/lib/firebase';
 import { requireSupabaseClient } from '@/lib/supabase';
 import { downloadLabResult } from '@/lib/phase2-download';
@@ -33,7 +34,7 @@ function localDateTime(date: Date) {
 }
 
 function formatDate(date: string) {
-  return new Intl.DateTimeFormat('ar-DZ', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date));
+  return new Intl.DateTimeFormat('ar-DZ-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date));
 }
 
 function readableError(error: unknown) {
@@ -269,7 +270,7 @@ export default function MedicalFilePage() {
 
   return (
     <PageFrame active="patient">
-      <div className="mb-8 flex flex-col justify-between gap-5 border-b border-sky-100 pb-7 sm:flex-row sm:items-end">
+      <div className="dz-screen mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
           <p className="text-sm font-extrabold tracking-wide text-sky-700">مساحة المريض · تحكمك أولاً</p>
           <h1 className="mt-2 text-3xl font-black text-brand-deep sm:text-4xl">ملفي الطبي</h1>
@@ -333,6 +334,7 @@ export default function MedicalFilePage() {
               <Link href="#medications" className="focus-ring rounded-full bg-sky-50 px-4 py-2 text-brand-deep hover:bg-sky-100">الأدوية</Link>
               <Link href="#documents" className="focus-ring rounded-full bg-sky-50 px-4 py-2 text-brand-deep hover:bg-sky-100">المستندات</Link>
               <Link href="#lab-results" className="focus-ring rounded-full bg-sky-50 px-4 py-2 text-brand-deep hover:bg-sky-100">نتائج الفحوصات</Link>
+              <Link href="#messages" className="focus-ring rounded-full bg-sky-50 px-4 py-2 text-brand-deep hover:bg-sky-100">الرسائل</Link>
             </nav>
           </section>
           {(error || notice) && <div className="mb-5">{error ? <Notice>{error}</Notice> : <Notice kind="success">{notice}</Notice>}</div>}
@@ -421,6 +423,8 @@ export default function MedicalFilePage() {
                   </section>
                 </div>
               </section>
+
+              <PatientRadiologyResults />
 
               <section className="grid gap-7 lg:grid-cols-[1.15fr_0.85fr]">
                 <div className="rounded-[24px] border border-sky-100 bg-white p-5 shadow-sm sm:p-7">
