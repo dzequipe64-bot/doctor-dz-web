@@ -370,9 +370,7 @@ export default function RadiologyLayout({ children }: { children: ReactNode }) {
                 className="focus-ring inline-flex min-h-12 items-center gap-3 rounded-xl"
                 aria-label={tx(locale, 'Tableau de bord Doctor DZ Radiologie', 'لوحة تحكم Doctor DZ للأشعة')}
               >
-                <span className="grid h-11 w-11 place-items-center rounded-[14px] bg-[#59c5bb] text-sm font-black text-[#082d4b]">
-                  DZ
-                </span>
+                <span className="h-12 w-12 shrink-0 rounded-[14px] dz-logo-mark"><img src="/logo-mark.png" alt="" /></span>
                 <span>
                   <span className="block text-sm font-black tracking-wide">Doctor DZ</span>
                   <span className="block text-[11px] font-semibold text-sky-100/70">Radiologie</span>

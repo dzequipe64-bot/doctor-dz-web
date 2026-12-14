@@ -7373,3 +7373,7 @@ body:not(:has(main.cx-film)) .pharmacy-workspace-header :is(h1, p),
 body:not(:has(main.cx-film)) #radiology-sidebar + div main header:has(h1) :is(h1, p),
 body:not(:has(main.cx-film)) main.section-shell div:has(> div > span.kicker + h1) :is(h1, .kicker) { color: #fff; }
 body:not(:has(main.cx-film)) .pharmacy-workspace-header a { background: #fff; color: #06182e; }
+
+/* Brand logo mark: always on white, whatever the surface around it. */
+.dz-logo-mark { display: inline-flex; align-items: center; justify-content: center; overflow: hidden; padding: 3px; background: #fff !important; }
+.dz-logo-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }

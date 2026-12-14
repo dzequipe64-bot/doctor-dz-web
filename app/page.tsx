@@ -107,7 +107,7 @@ function ServiceIcon({ name }: { name: string }) {
 function Brand() {
   return (
     <Link href="/" className="cx-brand" aria-label="Doctor DZ الرئيسية">
-      <span className="cx-brand-mark" aria-hidden="true">+</span>
+      <span className="cx-brand-mark dz-logo-mark" aria-hidden="true"><img src="/logo-mark.png" alt="" /></span>
       <span className="cx-brand-name"><strong>Doctor DZ</strong><small>صحتك أقرب</small></span>
     </Link>
   );

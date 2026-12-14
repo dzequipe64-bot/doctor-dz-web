@@ -1449,7 +1449,7 @@ export default function DoctorWorkspacePage() {
         <div className={`doctor-portal-shell ${sidebarCollapsed ? 'doctor-portal-shell--collapsed' : ''} ${tab === 'dashboard' ? 'doctor-dashboard-shell' : ''}`}>
           <aside className="doctor-sidebar" aria-label="Navigation principale de l’espace médecin" tabIndex={0}>
             <div className="doctor-sidebar-brand">
-              <span className="doctor-sidebar-mark">DZ</span>
+              <span className="doctor-sidebar-mark dz-logo-mark"><img src="/logo-mark.png" alt="" /></span>
               <span className="doctor-sidebar-brand-copy">
                 <strong>Espace médecin</strong>
                 <small>Doctor DZ</small>
@@ -1886,7 +1886,7 @@ export default function DoctorWorkspacePage() {
                       </div>
                       {letterhead?.logoUrl
                         ? <img src={letterhead.logoUrl} alt="شعار العيادة" className="h-20 w-20 shrink-0 object-contain" />
-                        : <span className="rounded-xl bg-brand-deep px-3 py-2 text-xs font-black text-white">DZ</span>}
+                        : <span className="h-14 w-14 shrink-0 rounded-xl dz-logo-mark"><img src="/logo-mark.png" alt="" /></span>}
                     </header>
                     <dl className="mt-5 grid gap-3 sm:grid-cols-2">
                       <div><dt className="text-xs text-slate-500">الطبيب المعالج</dt><dd className="mt-1 font-black text-brand-deep">{printedPrescription.doctorName}</dd></div>

@@ -203,7 +203,7 @@ export default function VerificationPage() {
     <main className="verification-root min-h-screen px-4 py-10 sm:py-16">
       <div className="verification-shell">
         <header className="verification-header">
-          <Link className="verification-brand" href="/"><span>DZ</span><strong>Doctor DZ</strong></Link>
+          <Link className="verification-brand" href="/"><span className="dz-logo-mark"><img src="/logo-mark.png" alt="" /></span><strong>Doctor DZ</strong></Link>
           <span className="verification-private"><span /> بياناتك المهنية خاصة</span>
         </header>
         <section className="verification-card">

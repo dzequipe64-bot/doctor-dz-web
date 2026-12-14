@@ -185,7 +185,7 @@ export function Phase2Header({ active }: { active: Phase2NavigationRole }) {
       <nav className="rounded-[22px] border border-sky-100 bg-white/90 px-4 py-3 shadow-sm sm:px-6 md:flex md:items-center md:justify-between md:gap-4" aria-label={doctorNavigation ? translateDoctorText('Navigation principale de l’espace médecin', locale) : 'التنقل الرئيسي'}>
         <div className="flex items-center justify-between gap-3">
           <Link href="/" className="focus-ring flex items-center gap-3 rounded-xl" aria-label={doctorNavigation ? translateDoctorText('Accueil Doctor DZ', locale) : 'Doctor DZ الرئيسية'}>
-            <span className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-brand-deep text-sm font-black text-white">DZ</span>
+            <span className="h-11 w-11 rounded-[14px] border border-sky-100 dz-logo-mark"><img src="/logo-mark.png" alt="" /></span>
             <span>
               <span className="block font-black leading-5 text-brand-deep">Doctor DZ</span>
               <span className="block text-[11px] text-slate-500">{doctorNavigation ? translateDoctorText('Données médicales, avec votre accord', locale) : 'ملفات صحية بإذن واضح'}</span>
@@ -256,7 +256,7 @@ export function PageFrame({ active, navActive, compactRestrictedDoctor = false, 
             <div className="role-visual-object" aria-hidden="true">
               <span className="role-visual-shadow" />
               <Image src={portal.image} alt="" width={220} height={170} className="role-visual-art" />
-              <span className="role-visual-seal">DZ</span>
+              <span className="role-visual-seal dz-logo-mark"><img src="/logo-mark.png" alt="" /></span>
             </div>
           </aside>
         )}

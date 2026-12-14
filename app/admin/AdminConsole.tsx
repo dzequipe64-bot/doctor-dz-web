@@ -485,7 +485,7 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
           <div className="admin-shell">
             <aside className="admin-sidebar">
               <Link className="admin-brand" href="/" aria-label="Doctor DZ الصفحة الرئيسية">
-                <span className="admin-brand-mark">DZ</span>
+                <span className="admin-brand-mark dz-logo-mark"><img src="/logo-mark.png" alt="" /></span>
                 <span><strong>Doctor DZ</strong><small>إدارة المنصة</small></span>
               </Link>
               <div className="admin-sidebar-label">مساحة العمل</div>

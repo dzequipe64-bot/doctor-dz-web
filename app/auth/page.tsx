@@ -394,7 +394,7 @@ export default function AuthPage() {
       <div className="grid w-full max-w-5xl overflow-hidden rounded-[30px] border border-sky-100 bg-white/90 shadow-soft md:grid-cols-[0.82fr_1.18fr]">
         <aside className="relative hidden bg-gradient-to-br from-brand-dark via-[#0e5486] to-brand-sky p-8 text-white md:flex md:flex-col md:justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-lg font-black">DZ</div>
+            <div className="dz-logo-mark h-14 w-14 rounded-2xl"><img src="/logo-mark.png" alt="" /></div>
             <div>
               <p className="text-xl font-black">Doctor DZ</p>
               <p className="text-xs text-sky-50/80">منصة الرعاية الرقمية</p>
