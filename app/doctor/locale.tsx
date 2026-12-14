@@ -107,6 +107,7 @@ const translations: Record<string, [string, string, string]> = {
   'عرض مشاركة الطبيب': ['مساحة الطبيب', 'Espace médecin', 'Doctor workspace'],
   'الاشتراك والأسعار': ['الاشتراك والأسعار', 'Abonnement et tarifs', 'Subscription & pricing'],
   'ملفي التعريفي': ['ملفي التعريفي', 'Mon profil public', 'My public profile'],
+  'حسابي': ['حسابي', 'Mon compte', 'My account'],
   'الدليل المهني': ['الدليل المهني', 'Annuaire professionnel', 'Professional directory'],
   'شعار العيادة': ['شعار العيادة', 'Logo du cabinet', 'Clinic logo'],
   'تسجيل الخروج': ['تسجيل الخروج', 'Déconnexion', 'Sign out'],

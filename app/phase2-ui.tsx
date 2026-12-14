@@ -217,6 +217,11 @@ export function Phase2Header({ active }: { active: Phase2NavigationRole }) {
             </Link>
           ))}
           {currentUser && (
+            <Link href="/account" onClick={() => setMobileOpen(false)} className="focus-ring rounded-xl px-3 py-2 text-slate-600 transition hover:bg-sky-50">
+              {doctorNavigation ? translateDoctorText('حسابي', locale) : 'حسابي'}
+            </Link>
+          )}
+          {currentUser && (
             <button type="button" onClick={() => void handleSignOut()} disabled={signingOut}
               className="focus-ring rounded-xl px-3 py-2 text-right text-rose-700 transition hover:bg-rose-50 disabled:opacity-60">
               {doctorNavigation

@@ -16,6 +16,7 @@ import {
 import { getFirebaseApp } from '@/lib/firebase';
 import { requireSupabaseClient } from '@/lib/supabase';
 import AdminOperations from './operations';
+import DeletionRequests from './deletion-requests';
 
 type AdminSection = 'overview' | 'verifications' | 'users' | 'finance' | 'content' | 'reports' | 'audit';
 type ProfileStatus = 'ready' | 'pending' | 'blocked';
@@ -666,6 +667,8 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
                         </div>
                       ) : <div className="admin-empty"><h3>{busy ? 'جارٍ البحث…' : 'لا توجد نتائج مطابقة'}</h3><p>استخدم مرشحات الفئة والحالة لتضييق البحث.</p></div>}
                     </section>
+
+                    <DeletionRequests invoke={invokeAdmin} />
 
                     <section className="admin-panel admin-role-management">
                       <div><span className="admin-section-index">صلاحيات حساسة</span><h2>إدارة دور الإدارة</h2></div>

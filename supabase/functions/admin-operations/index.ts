@@ -819,6 +819,64 @@ async function reports(body: Record<string, unknown>, supabase: SupabaseClient) 
   return jsonResponse({ report: data });
 }
 
+async function deletionRequests(supabase: SupabaseClient) {
+  const { data, error } = await supabase
+    .from('account_deletion_requests')
+    .select('user_id, reason, requested_at, profile:profiles(full_name, email, category)')
+    .eq('status', 'pending')
+    .order('requested_at', { ascending: true })
+    .limit(100);
+  if (error) return jsonResponse({ error: 'تعذر تحميل طلبات حذف الحسابات.' }, 500);
+  return jsonResponse({ requests: data });
+}
+
+async function completeDeletion(body: Record<string, unknown>, context: Context) {
+  const userId = body.user_id;
+  if (typeof userId !== 'string' || userId.length < 4 || userId.length > 128) {
+    return jsonResponse({ error: 'معرّف الحساب غير صالح.' }, 400);
+  }
+  if (userId === context.decoded.uid) return jsonResponse({ error: 'لا يمكن حذف حساب الإدارة المستخدم حالياً.' }, 400);
+
+  const isMissingUser = (error: unknown) => (error as { code?: string })?.code === 'auth/user-not-found';
+  let identityExists = true;
+  try {
+    const firebaseUser = await context.auth.getUser(userId);
+    if (firebaseUser.customClaims?.admin === true) {
+      return jsonResponse({ error: 'أزل صلاحية الإدارة أولاً قبل حذف الحساب.' }, 409);
+    }
+  } catch (error) {
+    if (!isMissingUser(error)) return jsonResponse({ error: 'تعذر التحقق من هوية المستخدم.' }, 502);
+    identityExists = false;
+  }
+
+  const { data: request, error: requestError } = await context.supabase
+    .from('account_deletion_requests').select('user_id').eq('user_id', userId).eq('status', 'pending').maybeSingle();
+  if (requestError) return jsonResponse({ error: 'تعذر التحقق من طلب الحذف.' }, 500);
+  if (!request) return jsonResponse({ error: 'لا يوجد طلب حذف معلّق لهذا الحساب.' }, 404);
+
+  // Sign-in is closed first; every later step can be repeated if one fails.
+  if (identityExists) {
+    await context.auth.updateUser(userId, { disabled: true });
+    await context.auth.revokeRefreshTokens(userId);
+  }
+  const { data: media, error: eraseError } = await context.supabase.rpc('erase_account_personal_data', {
+    p_user_id: userId,
+    p_admin_id: context.decoded.uid,
+  });
+  if (eraseError) return jsonResponse({ error: 'أُوقف تسجيل الدخول لكن تعذر مسح البيانات. أعد المحاولة.' }, 500);
+  if (Array.isArray(media) && media.length) {
+    const { error: removeError } = await context.supabase.storage.from('professional-media').remove(media);
+    if (removeError) console.error('account erasure could not remove public images', removeError);
+  }
+  if (identityExists) await context.auth.deleteUser(userId);
+  const { error: completeError } = await context.supabase
+    .from('account_deletion_requests')
+    .update({ status: 'completed', completed_at: new Date().toISOString(), completed_by: context.decoded.uid, reason: '' })
+    .eq('user_id', userId);
+  if (completeError) return jsonResponse({ error: 'حُذف الحساب لكن تعذر إغلاق الطلب. أعد المحاولة.' }, 500);
+  return jsonResponse({ ok: true });
+}
+
 async function handler(request: Request) {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return jsonResponse({ error: 'استخدم طريقة POST لهذه العملية.' }, 405);
@@ -878,6 +936,8 @@ async function handler(request: Request) {
     if (action === 'delete-banner') return await deleteBanner(body, context);
     if (action === 'set-directory-profile') return await setDirectoryProfile(body, context);
     if (action === 'reports') return await reports(body, context.supabase);
+    if (action === 'deletion-requests') return await deletionRequests(context.supabase);
+    if (action === 'complete-deletion') return await completeDeletion(body, context);
     return jsonResponse({ error: 'العملية المطلوبة غير معروفة.' }, 400);
   } catch (error) {
     if (error instanceof Response) return jsonResponse({ error: await error.text() }, error.status);

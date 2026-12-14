@@ -153,6 +153,7 @@ const activeLinks = [
   { href: '/profile', fr: 'Profil public', ar: 'ملفي التعريفي', icon: 'patients' },
   { href: '/radiology/pacs-status', fr: 'État PACS', ar: 'حالة PACS', icon: 'reports' },
   { href: '/radiology/finance', fr: 'Finances', ar: 'المالية', icon: 'finance' },
+  { href: '/account', fr: 'Mon compte', ar: 'حسابي', icon: 'patients' },
 ] as const;
 
 function SidebarIcon({ kind }: { kind: 'grid' | 'list' | 'patients' | 'calendar' | 'equipment' | 'supplies' | 'reports' | 'finance' }) {
