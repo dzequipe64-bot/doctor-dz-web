@@ -104,7 +104,7 @@ export function useVerifiedProfile(requiredRole: AppRole) {
   };
 }
 
-type Phase2NavigationRole = 'patient' | 'patient-order' | 'lab' | 'doctor' | 'pharmacy' | 'doctor_staff' | 'doctor-staff-manager' | 'radiology' | 'radiology_staff';
+type Phase2NavigationRole = 'patient' | 'patient-order' | 'lab' | 'doctor' | 'pharmacy' | 'doctor_staff' | 'doctor-staff-manager' | 'radiology' | 'radiology_staff' | 'clinic' | 'hospital';
 type Phase2NavigationLink = { href: string; label: string; role: string };
 
 const professionalPlanAudience: Partial<Record<Phase2NavigationRole, 'doctor' | 'lab' | 'pharmacy' | 'radiology'>> = {

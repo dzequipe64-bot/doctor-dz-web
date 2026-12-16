@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Fiche technique — DOCTOR DZ</title>
+<style>
+@page{size:A4;margin:14mm}
+*{box-sizing:border-box}
+body{font-family:'Segoe UI',Arial,sans-serif;color:#12263a;font-size:10.5pt;line-height:1.5;margin:0}
+header{background:#0b3d6b;color:#fff;padding:22px 28px;border-radius:10px;display:flex;justify-content:space-between;align-items:center}
+header h1{margin:0;font-size:24pt;letter-spacing:.5px}
+header p{margin:2px 0 0;opacity:.85}
+.tag{background:#fff;color:#0b3d6b;border-radius:20px;padding:4px 12px;font-weight:700;font-size:9pt}
+h2{color:#0b3d6b;border-bottom:2px solid #0b3d6b;padding-bottom:3px;margin:22px 0 8px;font-size:13.5pt;break-after:avoid}
+h3{margin:12px 0 4px;font-size:11pt;color:#0b3d6b}
+table{width:100%;border-collapse:collapse;margin:6px 0;break-inside:avoid}
+th,td{border:1px solid #c9d6e2;padding:5px 8px;text-align:left;vertical-align:top}
+th{background:#eaf3fb;width:28%}
+thead th{width:auto}
+ul{margin:4px 0 4px 18px;padding:0}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+.kpi{border:1px solid #c9d6e2;border-radius:8px;padding:8px;text-align:center}
+.kpi b{display:block;font-size:17pt;color:#0b3d6b}
+.note{background:#fff7e0;border-left:4px solid #e0a800;padding:8px 12px;margin:10px 0;break-inside:avoid}
+.ok{background:#eaf7ef;border-left:4px solid #2e9e5b;padding:8px 12px;margin:10px 0}
+footer{margin-top:22px;font-size:8.5pt;color:#5a6b7c;text-align:center;border-top:1px solid #c9d6e2;padding-top:6px}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>DOCTOR DZ</h1>
+    <p>Plateforme numérique de santé pour l'Algérie — FICHE TECHNIQUE</p>
+  </div>
+  <div class="tag">Version 1.0 — Décembre 2026</div>
+</header>
+
+<h2>1. Identité du projet</h2>
+<table>
+<tr><th>Nom du projet</th><td>DOCTOR DZ (Doctor DZ)</td></tr>
+<tr><th>Porteur du projet / fondateur</th><td>Nasr Eddine Adem (نصر الدين آدم)</td></tr>
+<tr><th>Nature</th><td>Plateforme web et application web progressive (PWA) de santé numérique, bilingue/trilingue (arabe, français, anglais), interface arabe RTL par défaut</td></tr>
+<tr><th>Marché cible</th><td>Algérie (58 wilayas gérées dans la plateforme, fuseau horaire Africa/Algiers)</td></tr>
+<tr><th>Adresse en ligne</th><td>https://doctordz-2d35f.web.app (Firebase Hosting)</td></tr>
+<tr><th>Mission</th><td>Donner à chaque patient un dossier de santé personnel unique et sous son contrôle, et relier de façon sécurisée patients, médecins, laboratoires, pharmacies et centres de radiologie.</td></tr>
+</table>
+
+<h2>2. Distinctions et reconnaissances du porteur</h2>
+<ul>
+<li><b>Label « Startup » (مؤسسة ناشئة)</b> — titulaire du label.</li>
+<li><b>Brevet d'invention (براءة اختراع)</b> — DOCTOR DZ.</li>
+<li><b>Lauréat du challenge Protomarket</b> — 1<sup>re</sup> édition.</li>
+<li><b>2<sup>e</sup> place</b> au Festival international de Kairouan des créations estudiantines (المهرجان الدولي بالقيروان للإبداعات الطلابية).</li>
+<li><b>Participant au Salon national ACF.</b></li>
+</ul>
+
+<h2>3. Chiffres clés</h2>
+<div class="grid">
+  <div class="kpi"><b>6</b>types de comptes</div>
+  <div class="kpi"><b>~50</b>pages / écrans</div>
+  <div class="kpi"><b>45</b>migrations de base de données</div>
+  <div class="kpi"><b>80+</b>tables sécurisées (RLS)</div>
+  <div class="kpi"><b>20</b>fonctions serveur (Edge Functions)</div>
+  <div class="kpi"><b>~16 000</b>lignes de code applicatif</div>
+  <div class="kpi"><b>3</b>langues (AR / FR / EN)</div>
+  <div class="kpi"><b>58</b>wilayas</div>
+</div>
+
+<h2>4. Acteurs et fonctionnalités</h2>
+
+<h3>4.1 Patient</h3>
+<ul>
+<li>Dossier médical personnel : groupe sanguin, pathologies, allergies.</li>
+<li>Suivi de la glycémie et de la tension, avec contexte, horodatage et historique de tendances.</li>
+<li>Gestion des médicaments et journal des prises ; ordonnances reçues du médecin avec source certifiée.</li>
+<li>Rappels de prise par notifications Web Push (consentement séparé, envoi serveur, fuseau Africa/Algiers).</li>
+<li>Coffre de documents privés (patient-documents) et résultats d'analyses / radiologie.</li>
+<li>Partage maîtrisé : le patient choisit l'information, le destinataire et la durée (7 jours maximum, révocable, journal d'accès visible).</li>
+<li>Annuaire public des professionnels (nom affiché, catégorie, wilaya, spécialité) et recherche de médicaments publiés.</li>
+<li>Suppression de compte à la demande du titulaire.</li>
+</ul>
+
+<h3>4.2 Médecin et personnel du cabinet</h3>
+<ul>
+<li>Espace de travail médecin : statistiques, notifications, paramètres du cabinet, profil professionnel public.</li>
+<li>Prescription électronique via code à usage unique émis par le patient (haché, valable 2 h, lié au médecin vérifié).</li>
+<li>Rendez-vous de suivi, adressages (referrals) et messagerie avec le patient.</li>
+<li>Gestion du personnel du cabinet (rôle « doctor_staff ») par invitation.</li>
+<li>Interface médecin en arabe, français et anglais.</li>
+</ul>
+
+<h3>4.3 Laboratoire</h3>
+<ul>
+<li>Liaison patient–laboratoire avec consentement explicite par code professionnel.</li>
+<li>Dépôt de résultats PDF (15 Mo max.) avec empreinte SHA-256 ; le patient peut masquer ou refuser un résultat.</li>
+<li>Téléchargement via lien signé de 60 secondes avec contrôle d'intégrité.</li>
+</ul>
+
+<h3>4.4 Pharmacie</h3>
+<ul>
+<li>Gestion de stock, journaux d'exploitation, localisation, gouvernance, documents, clôtures et corrections, mode hors ligne.</li>
+<li>Moteur de recherche de médicaments ; les patients ne voient que les médicaments publiés. Aucune vente en ligne n'est active.</li>
+</ul>
+
+<h3>4.5 Centre de radiologie (module complet)</h3>
+<ul>
+<li>Demandes d'examens, catalogue d'examens, rendez-vous, patients, comptes rendus.</li>
+<li>Équipements et salles, équipe, finances, fournitures et stocks, profil du centre.</li>
+<li>Connexion PACS / DICOM web avec test d'état (fonction test-radiology-pacs) et pièces jointes d'imagerie.</li>
+</ul>
+
+<h3>4.6 Administration</h3>
+<ul>
+<li>File de vérification des professionnels (pièces justificatives en stockage privé, liens temporaires).</li>
+<li>Suspension / réactivation de comptes, journal d'audit de toutes les actions.</li>
+<li>Gestion des plans, abonnements, validation des preuves de paiement, rapports (revenus par wilaya, taux d'attrition), bannières et contenus publics, demandes de suppression de compte.</li>
+<li>Accès protégé côté serveur : jeton Firebase révoqué contrôlé, claim <i>admin</i>, authentification TOTP (MFA), connexion récente (10 min).</li>
+</ul>
+
+<h2>5. Modèle économique et paiement</h2>
+<table>
+<tr><th>Abonnements professionnels</th><td>Médecins, laboratoires, pharmacies, radiologie : <b>1 500 DA / mois</b> ou <b>12 000 DA / an</b>. Le premier mois est offert dès la validation du compte.</td></tr>
+<tr><th>Moyens de paiement</th><td>Virement CCP / Baridimob avec justificatif (JPG, PNG ou PDF, 5 Mo max.) validé par l'administrateur ; paiement en ligne <b>Chargily</b> (modes test et réel, webhook signé).</td></tr>
+<tr><th>Patients</th><td>Accès au dossier personnel sans abonnement professionnel.</td></tr>
+</table>
+
+<h2>6. Architecture technique</h2>
+<table>
+<tr><th>Front-end</th><td>Next.js 16.4 (App Router), React 19.2, TypeScript 5.8, Tailwind CSS 4, GSAP 3 (animations), Lenis (défilement fluide)</td></tr>
+<tr><th>Rendu / hébergement</th><td>Export statique Next.js (<code>output: export</code>) servi par Firebase Hosting, URL propres activées</td></tr>
+<tr><th>Authentification</th><td>Firebase Authentication (e-mail / mot de passe, téléphone), claims personnalisés (<i>app_role</i>, <i>admin</i>), intégration Third-Party Auth avec Supabase</td></tr>
+<tr><th>Base de données</th><td>Supabase PostgreSQL, 45 migrations, Row Level Security sur les tables sensibles, identité = Firebase UID</td></tr>
+<tr><th>Logique serveur</th><td>20 Supabase Edge Functions (Deno) vérifiant elles-mêmes le jeton Firebase via Firebase Admin (contrôle de révocation et d'ancienneté de connexion)</td></tr>
+<tr><th>Stockage de fichiers</th><td>Buckets privés Supabase : résultats médicaux, documents patients, pièces de vérification, justificatifs de paiement, imagerie</td></tr>
+<tr><th>Notifications</th><td>Web Push (VAPID) + service worker, tâche planifiée à la minute</td></tr>
+<tr><th>PWA</th><td>Manifest (mode standalone, RTL, icônes 192/512), service worker, icônes locales, visuels WebP locaux</td></tr>
+<tr><th>Paiement</th><td>Chargily Pay (checkout + webhook à signature vérifiée), virement manuel</td></tr>
+<tr><th>Qualité</th><td>ESLint (0 avertissement toléré), TypeScript strict, 8 suites de tests (RLS, suppression de compte, radiologie : équipements, finance, PACS, profil, équipe, fournitures)</td></tr>
+</table>
+
+<h3>Flux d'inscription et de rôles</h3>
+<ul>
+<li>Création d'identité Firebase → appel à <code>assign-role</code> (uniquement pour un compte neuf, connexion &lt; 5 min) → profil créé en transaction → claims <i>role</i> et <i>app_role</i> posés.</li>
+<li>À chaque connexion, <code>sync-profile-claims</code> réaligne les claims sur le profil en base ; le navigateur ne peut jamais imposer son rôle.</li>
+<li>Rôles : patient, doctor, lab, pharmacy, doctor_staff, radiology (+ administrateur par claim séparé).</li>
+</ul>
+
+<h2>7. Sécurité et confidentialité</h2>
+<ul>
+<li>Aucune clé secrète dans le navigateur ni dans le dépôt ; secrets réservés aux Edge Functions.</li>
+<li>Politiques RLS : lecture croisée entre comptes impossible ; sélection de l'identité via <code>auth.jwt()-&gt;&gt;'sub'</code>.</li>
+<li>Codes d'identification, de partage et de prescription stockés sous forme de hachage uniquement ; limites de débit (10 recherches/min, 20 dépôts/heure).</li>
+<li>Fichiers médicaux : buckets privés, liens signés de courte durée, empreinte SHA-256, journal d'accès pour le patient.</li>
+<li>Consentement versionné à l'inscription ; l'annuaire public n'expose ni e-mail, ni téléphone, ni donnée médicale.</li>
+<li>Journal d'audit des actions d'administration ; MFA TOTP obligatoire pour l'administrateur.</li>
+<li>Assistant automatique (conception validée) : n'émet aucun avis médical, ne modifie aucune donnée, n'accède à aucun dossier médical.</li>
+</ul>
+
+<h2>8. Cartographie des principales pages</h2>
+<table>
+<thead><tr><th>Public</th><th>Utilisateur connecté</th><th>Professionnels / admin</th></tr></thead>
+<tr>
+<td>Accueil, Annuaire (/directory), Plans (/plans), Confidentialité (/privacy), Connexion / inscription (/auth)</td>
+<td>Dossier médical (/medical-file), Compte, Profil, Pharmacie (/pharmacy/order), Laboratoire (/lab), Résultat de paiement</td>
+<td>Vérification (/verification), Médecin (partage, personnel), Personnel (/staff), Pharmacie (/pharmacy), Radiologie (/radiology/*, 11 écrans), Administration (/admin)</td>
+</tr>
+</table>
+
+<h2>9. État d'avancement</h2>
+<div class="ok"><b>Réalisé :</b> cœur de la plateforme (comptes, rôles, dossier patient, prescriptions, résultats, pharmacie, radiologie, abonnements, paiements, administration, suppression de compte), logo et identité visuelle, PWA, trilinguisme du portail médecin.</div>
+<div class="note"><b>Phase de déploiement pilote.</b> Avant la collecte de données de santé réelles à grande échelle : revue juridique de conformité à la loi algérienne 18-07 sur la protection des données personnelles, définition des durées de conservation, étude d'impact, procédure de gestion des incidents, et tests d'intégration complets sur les environnements Firebase / Supabase de production. Le texte de confidentialité actuel est explicatif et ne constitue pas une garantie de conformité.</div>
+
+<h2>10. Perspectives</h2>
+<ul>
+<li>Assistant intégré de support (réponses sur l'abonnement, les tarifs, la vérification ; escalade vers l'administrateur ; intégration n8n / Telegram prévue).</li>
+<li>Extension des intégrations PACS et des échanges inter-établissements.</li>
+<li>Application mobile à partir de la PWA existante.</li>
+</ul>
+
+<h2>11. Contact</h2>
+<table>
+<tr><th>Porteur du projet</th><td>Nasr Eddine Adem — fondateur de DOCTOR DZ</td></tr>
+<tr><th>Site</th><td>https://doctordz-2d35f.web.app</td></tr>
+</table>
+
+<footer>Fiche technique DOCTOR DZ — document établi à partir du code source du projet (décembre 2026). Les distinctions du porteur sont indiquées telles que déclarées.</footer>
+</body>
+</html>

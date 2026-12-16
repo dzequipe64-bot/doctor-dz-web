@@ -250,7 +250,14 @@ export default function VerificationPage() {
                   <span> أرسل مستنداً مصححاً لبدء مراجعة جديدة.</span>
                 </Notice>
               )}
-              {!categoryNames[category] && <Notice kind="error">هذا النموذج متاح للحسابات المهنية المعتمدة فقط.</Notice>}
+              {(category === 'clinic' || category === 'hospital') && (
+                <Notice>
+                  {category === 'clinic'
+                    ? <>تم إنشاء حساب العيادة. أكمل ملف المؤسسة ووثائقها من <Link className="font-black underline underline-offset-4" href="/clinic">صفحة العيادة</Link>؛ لا يلزم إرسال مستند من هذه الصفحة.</>
+                    : <>تم إنشاء حساب المستشفى. أكمل ملف المؤسسة ووثائقها من <Link className="font-black underline underline-offset-4" href="/hospital">صفحة المستشفى</Link>؛ لا يلزم إرسال مستند من هذه الصفحة.</>}
+                </Notice>
+              )}
+              {!categoryNames[category] && category !== 'clinic' && category !== 'hospital' && <Notice kind="error">هذا النموذج متاح للحسابات المهنية المعتمدة فقط.</Notice>}
               {profileStatus === 'blocked' && <Notice kind="error">الحساب متوقف حالياً. تواصل مع الدعم قبل إرسال مستندات أخرى.</Notice>}
               {profileStatus === 'ready' && submission?.status !== 'approved' && <Notice kind="success">الحساب نشط بالفعل ولا يحتاج إلى مستند تحقق جديد.</Notice>}
               {canSubmit && (

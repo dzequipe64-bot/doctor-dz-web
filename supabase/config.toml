@@ -58,3 +58,9 @@ verify_jwt = false
 [auth.third_party.firebase]
 enabled = true
 project_id = "crddushslkemxoqehqep"
+
+[functions.facility-registration]
+verify_jwt = false
+
+[functions.accept-facility-staff-invitation]
+verify_jwt = false

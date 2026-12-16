@@ -13,7 +13,7 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 const professionalRoles = new Set(['doctor', 'lab', 'pharmacy', 'radiology']);
-const profileRoles = new Set(['patient', 'doctor', 'lab', 'pharmacy', 'doctor_staff', 'radiology']);
+const profileRoles = new Set(['patient', 'doctor', 'lab', 'pharmacy', 'doctor_staff', 'radiology', 'clinic', 'hospital']);
 const profileStatuses = new Set(['ready', 'pending', 'blocked']);
 const maxDocumentBytes = 5 * 1024 * 1024;
 
@@ -877,6 +877,133 @@ async function completeDeletion(body: Record<string, unknown>, context: Context)
   return jsonResponse({ ok: true });
 }
 
+const uuidPattern = /^[0-9a-f-]{36}$/i;
+
+function facilityRpcFailure(error: { code?: string; message?: string }) {
+  if (error.message?.startsWith('MISSING_APPROVED_DOCUMENTS:')) {
+    const missing = error.message.slice('MISSING_APPROVED_DOCUMENTS:'.length).split('|');
+    return jsonResponse({ error: `لا يمكن الاعتماد قبل قبول كل الوثائق الإلزامية. الناقص: ${missing.join('، ')}`, missing }, 409);
+  }
+  if (error.code === 'P0001') return jsonResponse({ error: 'حالة الملف الحالية لا تسمح بهذا الإجراء.' }, 409);
+  if (error.code === 'P0002') return jsonResponse({ error: 'العنصر المطلوب غير موجود.' }, 404);
+  if (error.code === '22023') return jsonResponse({ error: 'بيانات القرار غير صالحة. أدخل سببًا واضحًا عند الرفض أو الطلب أو الإيقاف.' }, 400);
+  console.error('admin facility RPC failed', { code: error.code });
+  return jsonResponse({ error: 'تعذر تنفيذ العملية على المؤسسة.' }, 500);
+}
+
+async function facilityOverview(supabase: SupabaseClient) {
+  const { data, error } = await supabase.rpc('admin_facility_overview');
+  if (error) return facilityRpcFailure(error);
+  return jsonResponse({ overview: data });
+}
+
+async function facilityAlerts(supabase: SupabaseClient) {
+  const { data, error } = await supabase.rpc('admin_facility_alerts');
+  if (error) return facilityRpcFailure(error);
+  return jsonResponse({ alerts: data });
+}
+
+async function facilityAlertsSeen(context: Context) {
+  const { error } = await context.supabase.rpc('admin_mark_facility_alerts_seen', { p_actor_id: context.decoded.uid });
+  if (error) return facilityRpcFailure(error);
+  return jsonResponse({ ok: true });
+}
+
+async function facilityList(body: Record<string, unknown>, supabase: SupabaseClient) {
+  const { data, error } = await supabase.rpc('admin_list_facilities', {
+    p_group: typeof body.group === 'string' ? body.group : 'all',
+    p_status: typeof body.status === 'string' ? body.status : 'all',
+    p_search: typeof body.search === 'string' ? body.search.slice(0, 80) : null,
+    p_limit: 50,
+  });
+  if (error) return facilityRpcFailure(error);
+  return jsonResponse({ facilities: data });
+}
+
+async function facilityDetail(body: Record<string, unknown>, supabase: SupabaseClient) {
+  if (typeof body.facility_id !== 'string' || !uuidPattern.test(body.facility_id)) {
+    return jsonResponse({ error: 'معرّف المؤسسة غير صالح.' }, 400);
+  }
+  const { data, error } = await supabase.rpc('admin_get_facility', { p_facility_id: body.facility_id });
+  if (error) return facilityRpcFailure(error);
+  return jsonResponse({ detail: data });
+}
+
+async function facilityDocumentUrl(body: Record<string, unknown>, supabase: SupabaseClient) {
+  if (typeof body.document_id !== 'string' || !uuidPattern.test(body.document_id)) {
+    return jsonResponse({ error: 'معرّف الوثيقة غير صالح.' }, 400);
+  }
+  const { data: document, error } = await supabase
+    .from('facility_documents').select('file_path').eq('id', body.document_id).maybeSingle();
+  if (error || !document) return jsonResponse({ error: 'لم يُعثر على الوثيقة.' }, 404);
+  const { data, error: signingError } = await supabase.storage.from('facility-documents').createSignedUrl(document.file_path, 60);
+  if (signingError || !data?.signedUrl) return jsonResponse({ error: 'تعذر إنشاء رابط آمن للوثيقة.' }, 500);
+  return jsonResponse({ url: data.signedUrl, expires_in: 60 });
+}
+
+async function facilityReview(body: Record<string, unknown>, context: Context) {
+  if (typeof body.facility_id !== 'string' || !uuidPattern.test(body.facility_id)) {
+    return jsonResponse({ error: 'معرّف المؤسسة غير صالح.' }, 400);
+  }
+  const { data, error } = await context.supabase.rpc('admin_review_facility', {
+    p_facility_id: body.facility_id,
+    p_actor_id: context.decoded.uid,
+    p_action: body.decision,
+    p_note: typeof body.note === 'string' ? body.note : null,
+  });
+  if (error) return facilityRpcFailure(error);
+  return jsonResponse({ ok: true, status: data });
+}
+
+async function facilityDocumentReview(body: Record<string, unknown>, context: Context) {
+  if (typeof body.document_id !== 'string' || !uuidPattern.test(body.document_id)) {
+    return jsonResponse({ error: 'معرّف الوثيقة غير صالح.' }, 400);
+  }
+  const expires = typeof body.expires_at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.expires_at) ? body.expires_at : null;
+  const { error } = await context.supabase.rpc('admin_review_facility_document', {
+    p_document_id: body.document_id,
+    p_actor_id: context.decoded.uid,
+    p_decision: body.decision,
+    p_comment: typeof body.comment === 'string' ? body.comment : null,
+    p_expires: expires,
+  });
+  if (error) return facilityRpcFailure(error);
+  return jsonResponse({ ok: true });
+}
+
+async function facilityServiceReview(body: Record<string, unknown>, context: Context) {
+  if (typeof body.facility_id !== 'string' || !uuidPattern.test(body.facility_id) || typeof body.service_code !== 'string') {
+    return jsonResponse({ error: 'بيانات الخدمة غير صالحة.' }, 400);
+  }
+  const { error } = await context.supabase.rpc('admin_review_facility_service', {
+    p_facility_id: body.facility_id,
+    p_service_code: body.service_code,
+    p_actor_id: context.decoded.uid,
+    p_decision: body.decision,
+  });
+  if (error) return facilityRpcFailure(error);
+  return jsonResponse({ ok: true });
+}
+
+async function facilityRequirements(supabase: SupabaseClient) {
+  const { data, error } = await supabase.rpc('admin_list_facility_requirements');
+  if (error) return facilityRpcFailure(error);
+  return jsonResponse({ requirements: data });
+}
+
+async function saveFacilityRequirement(body: Record<string, unknown>, supabase: SupabaseClient) {
+  const { error } = await supabase.rpc('admin_save_facility_requirement', {
+    p_facility_type: body.facility_type,
+    p_doc_type: body.doc_type,
+    p_label: body.label,
+    p_condition_note: typeof body.condition_note === 'string' ? body.condition_note : '',
+    p_required: body.required === true,
+    p_enabled: body.enabled !== false,
+  });
+  if (error) return facilityRpcFailure(error);
+  return jsonResponse({ ok: true });
+}
+
 async function handler(request: Request) {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return jsonResponse({ error: 'استخدم طريقة POST لهذه العملية.' }, 405);
@@ -936,6 +1063,17 @@ async function handler(request: Request) {
     if (action === 'delete-banner') return await deleteBanner(body, context);
     if (action === 'set-directory-profile') return await setDirectoryProfile(body, context);
     if (action === 'reports') return await reports(body, context.supabase);
+    if (action === 'facility-overview') return await facilityOverview(context.supabase);
+    if (action === 'facility-alerts') return await facilityAlerts(context.supabase);
+    if (action === 'facility-alerts-seen') return await facilityAlertsSeen(context);
+    if (action === 'facility-list') return await facilityList(body, context.supabase);
+    if (action === 'facility-detail') return await facilityDetail(body, context.supabase);
+    if (action === 'facility-document-url') return await facilityDocumentUrl(body, context.supabase);
+    if (action === 'facility-review') return await facilityReview(body, context);
+    if (action === 'facility-document-review') return await facilityDocumentReview(body, context);
+    if (action === 'facility-service-review') return await facilityServiceReview(body, context);
+    if (action === 'facility-requirements') return await facilityRequirements(context.supabase);
+    if (action === 'facility-save-requirement') return await saveFacilityRequirement(body, context.supabase);
     if (action === 'deletion-requests') return await deletionRequests(context.supabase);
     if (action === 'complete-deletion') return await completeDeletion(body, context);
     return jsonResponse({ error: 'العملية المطلوبة غير معروفة.' }, 400);

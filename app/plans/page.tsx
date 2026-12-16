@@ -7,7 +7,7 @@ import { getFirebaseApp } from '@/lib/firebase';
 import { invokeFirebaseFunction, requirePublicSupabaseClient } from '@/lib/supabase';
 import { manualPaymentInstructions } from '@/lib/manual-payment';
 
-type ProfessionalAudience = 'doctor' | 'pharmacy' | 'lab' | 'radiology';
+type ProfessionalAudience = 'doctor' | 'pharmacy' | 'lab' | 'radiology' | 'clinic';
 type Plan = {
   id: string;
   plan_key: string;
@@ -93,6 +93,19 @@ const categories: {
     note: 'لا يشمل الاشتراك رفع ملفات DICOM؛ لا تتغير الصلاحية الطبية بالتسديد.',
     accent: 'border-violet-200 bg-violet-50/70',
   },
+  {
+    audience: 'clinic',
+    title: 'العيادة الخاصة',
+    eyebrow: 'حساب مؤسسة صحية موثقة',
+    summary: 'مساهمة مهنية في استمرارية Doctor DZ للعيادات الخاصة.',
+    benefits: [
+      'شهر تجريبي مجاني يبدأ بعد موافقة الإدارة على ملف العيادة.',
+      'الاحتفاظ ببيانات العيادة ووثائقها عند انتهاء الاشتراك.',
+      'الدفع عبر تحويل CCP بإثبات تراجعه الإدارة قبل التفعيل.',
+    ],
+    note: 'لا يُفعّل الاشتراك قبل موافقة الإدارة على إثبات الدفع، ولا تتغير الصلاحية الطبية بالتسديد.',
+    accent: 'border-teal-200 bg-teal-50/70',
+  },
 ];
 
 const termLabels: Record<Plan['duration_months'], string> = {
@@ -117,12 +130,19 @@ export default function PlansPage() {
   const [error, setError] = useState('');
   const [statusError, setStatusError] = useState('');
   const [notice, setNotice] = useState('');
+  const [accountRole, setAccountRole] = useState('');
 
   useEffect(() => {
     let active = true;
     const app = getFirebaseApp();
     const unsubscribe = app ? onAuthStateChanged(getAuth(app), (currentUser) => {
       setUser(currentUser);
+      if (currentUser) {
+        void currentUser.getIdTokenResult()
+          .then((token) => { if (active) setAccountRole(String(token.claims.role ?? token.claims.app_role ?? '')); })
+          .catch(() => undefined);
+      }
+      if (currentUser) void currentUser.getIdTokenResult().then((token) => { if (active) setAccountRole(String(token.claims.role ?? token.claims.app_role ?? '')); }).catch(() => undefined);
       if (!currentUser) {
         setSubmission(null);
         setActiveSubscription(null);
@@ -151,7 +171,7 @@ export default function PlansPage() {
         const { data, error: queryError } = await requirePublicSupabaseClient()
           .from('public_subscription_plans')
           .select('id, plan_key, name, description, audience, duration_months, price_dzd, promo_price_dzd, currency')
-          .in('audience', ['doctor', 'pharmacy', 'lab', 'radiology'])
+          .in('audience', ['doctor', 'pharmacy', 'lab', 'radiology', 'clinic'])
           .order('duration_months', { ascending: true });
         if (!active) return;
         if (queryError) {
@@ -160,8 +180,8 @@ export default function PlansPage() {
           const currentPlans = (data ?? []) as Plan[];
           const pricedPlans = currentPlans.filter((plan) =>
             (plan.duration_months === 1 || plan.duration_months === 12) &&
-            plan.price_dzd === expectedPrices[plan.duration_months] &&
-            plan.promo_price_dzd === null);
+            (plan.audience === 'clinic' || plan.price_dzd === expectedPrices[plan.duration_months]) &&
+            (plan.audience === 'clinic' || plan.promo_price_dzd === null));
           const catalogReady = categories.every(({ audience }) =>
             [1, 12].every((duration) => pricedPlans.some((plan) =>
               plan.audience === audience && plan.duration_months === duration)));
@@ -258,6 +278,18 @@ export default function PlansPage() {
   };
 
   const selectedPrice = selectedPlan ? selectedPlan.promo_price_dzd ?? selectedPlan.price_dzd : 0;
+
+  if (accountRole === 'hospital') {
+    return (
+      <main dir="rtl" className="section-shell min-h-screen py-10 sm:py-16">
+        <h1 className="text-3xl font-black text-brand-deep">حساب المستشفى بلا اشتراك</h1>
+        <p className="mt-4 max-w-2xl leading-8 text-slate-700">
+          حسابات المستشفيات لا تخضع لأي اشتراك أو تجربة مجانية أو دفع في Doctor DZ. لا يُطلب منك أي تحويل مالي.
+        </p>
+        <Link href="/hospital" className="focus-ring mt-6 inline-flex min-h-11 items-center rounded-full bg-brand-dark px-5 font-bold text-white">العودة إلى بوابة المستشفى</Link>
+      </main>
+    );
+  }
 
   return (
     <main dir="rtl" className="section-shell min-h-screen py-10 sm:py-16">

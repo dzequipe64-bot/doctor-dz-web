@@ -17,8 +17,9 @@ import { getFirebaseApp } from '@/lib/firebase';
 import { requireSupabaseClient } from '@/lib/supabase';
 import AdminOperations from './operations';
 import DeletionRequests from './deletion-requests';
+import FacilitiesAdmin from './facilities';
 
-type AdminSection = 'overview' | 'verifications' | 'users' | 'finance' | 'content' | 'reports' | 'audit';
+type AdminSection = 'overview' | 'verifications' | 'facilities' | 'users' | 'finance' | 'content' | 'reports' | 'audit';
 type ProfileStatus = 'ready' | 'pending' | 'blocked';
 type Verification = {
   id: string;
@@ -68,6 +69,7 @@ type TotpSecret = Awaited<ReturnType<typeof TotpMultiFactorGenerator.generateSec
 const sectionLabels: Record<AdminSection, string> = {
   overview: 'نظرة عامة',
   verifications: 'طلبات التحقق',
+  facilities: 'المؤسسات الصحية',
   users: 'المستخدمون',
   finance: 'الاشتراكات والمدفوعات',
   content: 'المحتوى والدليل',
@@ -81,6 +83,8 @@ const categoryLabels: Record<string, string> = {
   pharmacy: 'صيدلية',
   doctor_staff: 'موظف عيادة',
   radiology: 'مركز أشعة',
+  clinic: 'عيادة خاصة',
+  hospital: 'مستشفى',
 };
 const statusLabels: Record<ProfileStatus, string> = {
   ready: 'نشط',
@@ -167,6 +171,7 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
   const [section, setSection] = useState<AdminSection>('overview');
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [facilityAlertCount, setFacilityAlertCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -236,6 +241,18 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
     if (sessionState === 'ready' && !redirectAfterMfa) void loadDashboard();
   }, [redirectAfterMfa, sessionState, loadDashboard]);
 
+  useEffect(() => {
+    if (sessionState !== 'ready' || redirectAfterMfa) return;
+    const poll = () => {
+      void invokeAdmin({ action: 'facility-alerts' })
+        .then((data) => setFacilityAlertCount(Number((data as { alerts?: { unseen?: number } }).alerts?.unseen ?? 0)))
+        .catch(() => undefined);
+    };
+    poll();
+    const timer = window.setInterval(poll, 60000);
+    return () => window.clearInterval(timer);
+  }, [redirectAfterMfa, sessionState]);
+
   const loadUsers = useCallback(async () => {
     setBusy(true);
     setError('');
@@ -273,6 +290,7 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
   const navItems = useMemo(() => ([
     { id: 'overview' as const, icon: 'overview' },
     { id: 'verifications' as const, icon: 'verifications' },
+    { id: 'facilities' as const, icon: 'shield' },
     { id: 'users' as const, icon: 'users' },
     { id: 'finance' as const, icon: 'finance' },
     { id: 'content' as const, icon: 'content' },
@@ -498,6 +516,7 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
                     if (item.id === 'users') void loadUsers();
                   }} className={`admin-nav-item ${section === item.id ? 'is-active' : ''}`}>
                     <Icon name={item.icon} /><span>{sectionLabels[item.id]}</span>
+                    {item.id === 'facilities' && facilityAlertCount > 0 ? <span className="admin-nav-count">{facilityAlertCount}</span> : null}
                     {item.id === 'verifications' && dashboard?.overview.pending_verifications ? <span className="admin-nav-count">{dashboard.overview.pending_verifications}</span> : null}
                   </button>
                 ))}
@@ -686,6 +705,8 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
                   </>
                 )}
 
+                {section === 'facilities' && <FacilitiesAdmin invoke={invokeAdmin} />}
+
                 {(section === 'finance' || section === 'content' || section === 'reports') && (
                   <AdminOperations section={section} />
                 )}
@@ -726,6 +747,13 @@ function AuditList({ entries }: { entries: AuditEntry[] }) {
     'directory.updated': 'تعديل ظهور ملف في الدليل',
     'manual-payment.approved': 'اعتماد إثبات تحويل وتفعيل اشتراك',
     'manual-payment.rejected': 'رفض إثبات تحويل',
+    'account.erased': 'تنفيذ حذف حساب',
+    'facility.approve': 'اعتماد مؤسسة صحية',
+    'facility.reject': 'رفض مؤسسة صحية',
+    'facility.request_documents': 'طلب وثائق من مؤسسة صحية',
+    'facility.suspend': 'إيقاف مؤسسة صحية',
+    'facility.reactivate': 'إعادة تفعيل مؤسسة صحية',
+    'facility.reopen': 'إعادة فتح ملف مؤسسة صحية',
   };
   return (
     <div className="admin-audit-list">

@@ -1,0 +1,368 @@
+import { authorizeRequest, handleOptions, jsonResponse } from '../_shared/platform.ts';
+
+declare const Deno: {
+  serve(handler: (request: Request) => Response | Promise<Response>): void;
+};
+
+const BUCKET = 'facility-documents';
+const MAX_BYTES = 10 * 1024 * 1024;
+const facilityTypeByRole: Record<string, string> = { clinic: 'clinic_private', hospital: 'hospital_private' };
+const editableStatuses = ['DRAFT', 'DOCUMENTS_REQUIRED'];
+
+function detectFile(bytes: Uint8Array) {
+  const startsWith = (signature: number[]) => signature.every((byte, index) => bytes[index] === byte);
+  if (startsWith([0x25, 0x50, 0x44, 0x46])) return { extension: 'pdf', contentType: 'application/pdf' };
+  if (startsWith([0xff, 0xd8, 0xff])) return { extension: 'jpg', contentType: 'image/jpeg' };
+  if (startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return { extension: 'png', contentType: 'image/png' };
+  return null;
+}
+
+function text(value: unknown, max: number) {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+function pick(source: unknown, limits: Record<string, number>) {
+  const input = source && typeof source === 'object' ? source as Record<string, unknown> : {};
+  return Object.fromEntries(Object.entries(limits).map(([key, max]) => [key, text(input[key], max)]));
+}
+
+function cleanDraft(raw: unknown) {
+  const data = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+  const draft: Record<string, unknown> = {};
+  if (data.general) {
+    draft.general = pick(data.general, {
+      official_name: 200, commercial_name: 200, description: 1500, facility_kind: 120, address: 300,
+      wilaya: 80, commune: 100, postal_code: 16, latitude: 20, longitude: 20, phone: 32,
+      phone_secondary: 32, contact_email: 160, website: 200, working_hours: 500,
+    });
+  }
+  if (data.legal) {
+    draft.legal = pick(data.legal, {
+      legal_form: 120, company_name: 200, owner_name: 160, legal_representative: 160, general_director: 160,
+      headquarters_address: 300, commercial_register: 60, nif: 40, nis: 40, other_identifiers: 300,
+    });
+  }
+  if (data.director) {
+    draft.director = pick(data.director, {
+      full_name: 160, specialty: 120, order_number: 60, phone: 32, email: 160, diploma: 200,
+    });
+  }
+  if (data.public) {
+    draft.public = pick(data.public, {
+      supervising_authority: 200, director_name: 160, administrative_manager: 160, it_manager: 160,
+      requester_name: 160, requester_title: 120, requester_phone: 32, requester_email: 160,
+    });
+  }
+  if (data.hospital) {
+    const hospital = data.hospital as Record<string, unknown>;
+    draft.hospital = {
+      ...pick(hospital, { bed_capacity: 6, room_count: 6, building_count: 5, technical_platform: 500 }),
+      has_emergency: hospital.has_emergency === true,
+      has_operating_theatre: hospital.has_operating_theatre === true,
+    };
+  }
+  if (data.services && typeof data.services === 'object') {
+    const services = data.services as Record<string, unknown>;
+    draft.services = {
+      codes: Array.isArray(services.codes) ? services.codes.filter((code) => typeof code === 'string').slice(0, 60) : [],
+      other: text(services.other, 500),
+    };
+  }
+  return draft;
+}
+
+function validateDraft(draft: Record<string, unknown>) {
+  const general = draft.general as Record<string, string> | undefined;
+  if (general) {
+    if (general.contact_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(general.contact_email)) return 'البريد المهني غير صالح.';
+    for (const key of ['phone', 'phone_secondary']) {
+      if (general[key] && !/^[+0-9 ()-]{6,32}$/.test(general[key])) return 'رقم الهاتف غير صالح.';
+    }
+    if (general.latitude && !(Number(general.latitude) >= -90 && Number(general.latitude) <= 90)) return 'خط العرض غير صالح.';
+    if (general.longitude && !(Number(general.longitude) >= -180 && Number(general.longitude) <= 180)) return 'خط الطول غير صالح.';
+    if (general.website && !/^https?:\/\//i.test(general.website)) return 'عنوان الموقع يجب أن يبدأ بـ http:// أو https://.';
+  }
+  const hospital = draft.hospital as Record<string, string> | undefined;
+  if (hospital) {
+    for (const key of ['bed_capacity', 'room_count', 'building_count']) {
+      if (hospital[key] && !/^\d{1,6}$/.test(hospital[key])) return 'أدخل أعدادًا صحيحة في بيانات السعة (أرقام فقط).';
+    }
+  }
+  const publicProfile = draft.public as Record<string, string> | undefined;
+  if (publicProfile) {
+    if (publicProfile.requester_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(publicProfile.requester_email)) return 'بريد طالب إنشاء الحساب غير صالح.';
+    if (publicProfile.requester_phone && !/^[+0-9 ()-]{6,32}$/.test(publicProfile.requester_phone)) return 'هاتف طالب إنشاء الحساب غير صالح.';
+  }
+  const director = draft.director as Record<string, string> | undefined;
+  if (director?.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(director.email)) return 'بريد المدير التقني غير صالح.';
+  return null;
+}
+
+function rpcFailure(error: { code?: string; message?: string }) {
+  if (error.code === '42501') return jsonResponse({ error: 'هذه العملية متاحة لحساب العيادة أو المستشفى فقط.' }, 403);
+  if (error.code === 'P0001') return jsonResponse({ error: 'الملف قيد المراجعة أو معتمد ولا يمكن تعديله الآن.' }, 409);
+  if (error.code === 'P0002') return jsonResponse({ error: 'احفظ بيانات المؤسسة أولاً.' }, 409);
+  if (error.code === '23503') return jsonResponse({ error: 'اختر ولاية من القائمة المعتمدة.' }, 400);
+  if (error.code === '23514' || error.code === '22023' || error.code === '22P02') {
+    return jsonResponse({ error: 'إحدى القيم المدخلة غير صالحة. راجع الحقول وأعد المحاولة.' }, 400);
+  }
+  console.error('facility-registration RPC failed', { code: error.code });
+  return jsonResponse({ error: 'تعذر تنفيذ العملية.' }, 500);
+}
+
+async function uploadFile(form: FormData, ownerId: string, supabase: Awaited<ReturnType<typeof authorizeRequest>>['supabase']) {
+  const kind = text(form.get('doc_type'), 60);
+  const file = form.get('file');
+  if (!(file instanceof File) || file.size === 0 || file.size > MAX_BYTES) {
+    return jsonResponse({ error: 'اختر ملفاً لا يتجاوز حجمه 10 ميغابايت.' }, 400);
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const detected = detectFile(bytes);
+  if (!detected || (kind === 'facility_logo' && detected.contentType === 'application/pdf')) {
+    return jsonResponse({ error: kind === 'facility_logo' ? 'الشعار: JPG أو PNG فقط.' : 'الصيغ المقبولة: PDF أو JPG أو PNG.' }, 400);
+  }
+  const path = `${crypto.randomUUID()}.${detected.extension}`;
+  const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, bytes, { contentType: detected.contentType });
+  if (uploadError) throw uploadError;
+
+  if (kind === 'facility_logo') {
+    const { data: facility } = await supabase.from('healthcare_facilities')
+      .select('id, logo_path, verification_status').eq('owner_id', ownerId).maybeSingle();
+    if (!facility || !editableStatuses.includes(facility.verification_status)) {
+      await supabase.storage.from(BUCKET).remove([path]);
+      return jsonResponse({ error: 'احفظ بيانات المؤسسة أولاً، ولا يمكن تغيير الشعار أثناء المراجعة.' }, 409);
+    }
+    const { error } = await supabase.from('healthcare_facilities')
+      .update({ logo_path: path, updated_at: new Date().toISOString() }).eq('id', facility.id);
+    if (error) {
+      await supabase.storage.from(BUCKET).remove([path]);
+      throw error;
+    }
+    if (facility.logo_path) await supabase.storage.from(BUCKET).remove([facility.logo_path]);
+    return jsonResponse({ ok: true });
+  }
+
+  const { data: documentId, error } = await supabase.rpc('add_facility_document', {
+    p_owner_id: ownerId,
+    p_doc_type: kind,
+    p_path: path,
+    p_name: file.name.slice(0, 200) || 'document',
+    p_mime: detected.contentType,
+    p_size: file.size,
+  });
+  if (error) {
+    await supabase.storage.from(BUCKET).remove([path]);
+    return rpcFailure(error);
+  }
+  return jsonResponse({ ok: true, id: documentId });
+}
+
+Deno.serve(async (request: Request) => {
+  const optionsResponse = await handleOptions(request);
+  if (optionsResponse) return optionsResponse;
+
+  try {
+    const { decoded, supabase } = await authorizeRequest(request);
+    const ownerAccount = typeof decoded.app_role === 'string' && decoded.app_role in facilityTypeByRole;
+    let baseType = ownerAccount ? facilityTypeByRole[decoded.app_role as string] : undefined;
+    let ownerId = decoded.uid;
+    // Facility staff act on their facility's owner record with the permissions of their role.
+    let permissions: string[] = ['portal.view', 'profile.edit', 'services.edit', 'staff.manage', 'billing.view', 'registration'];
+    if (ownerAccount) {
+      const { data: account, error: accountError } = await supabase
+        .from('profiles').select('category, status').eq('user_id', ownerId).maybeSingle();
+      if (accountError) throw accountError;
+      if (!account || account.category !== decoded.app_role || account.status === 'blocked') {
+        return jsonResponse({ error: 'حساب المؤسسة غير متاح.' }, 403);
+      }
+    } else {
+      const { data: actor, error: actorError } = await supabase.rpc('facility_resolve_actor', { p_user_id: decoded.uid });
+      if (actorError) throw actorError;
+      if (!actor || actor.is_owner) {
+        return jsonResponse({ error: 'هذا الحساب غير مرتبط بمؤسسة صحية فعّالة.' }, 403);
+      }
+      ownerId = actor.owner_id as string;
+      baseType = actor.facility_type as string;
+      permissions = actor.permissions as string[];
+    }
+    const allow = (permission: string) => permissions.includes(permission);
+    const forbidden = () => jsonResponse({ error: 'دورك الحالي لا يتيح هذه العملية.' }, 403);
+    if (!baseType) {
+      return jsonResponse({ error: 'تسجيل المؤسسة متاح لحساب عيادة خاصة أو مستشفى فقط.' }, 403);
+    }
+
+    if ((request.headers.get('content-type') ?? '').includes('multipart/form-data')) {
+      let form: FormData;
+      try {
+        form = await request.formData();
+      } catch {
+        return jsonResponse({ error: 'بيانات الطلب غير صالحة.' }, 400);
+      }
+      if (!allow('registration')) return forbidden();
+      return await uploadFile(form, ownerId, supabase);
+    }
+
+    let body: Record<string, unknown>;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ error: 'بيانات الطلب غير صالحة.' }, 400);
+    }
+
+    // A hospital account chooses private or public at its first save; the type is then fixed by the database.
+    const facilityType = baseType === 'hospital_private' && body.facility_type === 'hospital_public' ? 'hospital_public' : baseType;
+
+    if (['save-draft', 'remove-document', 'submit', 'mark-notifications-read'].includes(String(body.action)) && !allow('registration')) {
+      return forbidden();
+    }
+    if (body.action === 'send-notice' && !allow('notice.send')) return forbidden();
+    if (['set-visibility', 'set-location', 'publish-logo'].includes(String(body.action)) && !allow('profile.edit')) return forbidden();
+    if (body.action === 'billing' && !allow('billing.view')) return forbidden();
+    if (body.action === 'update-profile' && !allow('profile.edit')) return forbidden();
+    if (body.action === 'set-services' && !allow('services.edit')) return forbidden();
+
+    if (body.action === 'send-notice') {
+      const { error } = await supabase.rpc('facility_send_notice', {
+        p_actor_id: decoded.uid, p_recipient_code: text(body.recipient_code, 40),
+        p_title: text(body.title, 120), p_message: text(body.message, 500),
+      });
+      if (error) {
+        if (error.code === 'P0002') return jsonResponse({ error: 'الكود غير مسجّل في Doctor DZ أو الحساب غير مفعّل.' }, 404);
+        if (error.code === '54000') return jsonResponse({ error: 'بلغت الحد اليومي لإرسال الإشعارات (20).' }, 429);
+        if (error.code === '22023') return jsonResponse({ error: 'تحقق من الكود وعنوان الرسالة ونصها.' }, 400);
+        return rpcFailure(error);
+      }
+      return jsonResponse({ ok: true });
+    }
+    if (body.action === 'set-visibility') {
+      const { error } = await supabase.rpc('facility_set_directory_visibility', { p_owner_id: ownerId, p_visible: body.visible === true });
+      if (error) return rpcFailure(error);
+      return jsonResponse({ ok: true });
+    }
+    if (body.action === 'set-location') {
+      const latitude = Number(body.latitude);
+      const longitude = Number(body.longitude);
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return jsonResponse({ error: 'إحداثيات غير صالحة.' }, 400);
+      const { error } = await supabase.rpc('facility_set_location', { p_owner_id: ownerId, p_latitude: latitude, p_longitude: longitude });
+      if (error) {
+        if (error.code === '22023') return jsonResponse({ error: 'الإحداثيات خارج الجزائر.' }, 400);
+        return rpcFailure(error);
+      }
+      return jsonResponse({ ok: true });
+    }
+    if (body.action === 'publish-logo') {
+      const { data: prepared, error: prepareError } = await supabase.rpc('facility_prepare_public_logo', { p_owner_id: ownerId });
+      if (prepareError) return rpcFailure(prepareError);
+      const { data: blob, error: downloadError } = await supabase.storage.from(BUCKET).download(prepared.logo_path as string);
+      if (downloadError || !blob) return jsonResponse({ error: 'تعذر قراءة الشعار.' }, 500);
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const detected = detectFile(bytes);
+      if (!detected || detected.extension === 'pdf') return jsonResponse({ error: 'الشعار: JPG أو PNG فقط.' }, 400);
+      const extension = detected.extension === 'png' ? 'png' : 'jpg';
+      const publicPath = `${prepared.facility_id}/logo.${extension}`;
+      const stale = `${prepared.facility_id}/logo.${extension === 'png' ? 'jpg' : 'png'}`;
+      const { error: uploadError } = await supabase.storage.from('facility-media')
+        .upload(publicPath, bytes, { contentType: detected.contentType, upsert: true, cacheControl: '300' });
+      if (uploadError) return jsonResponse({ error: 'تعذر نشر الشعار.' }, 500);
+      await supabase.storage.from('facility-media').remove([stale]);
+      const { error } = await supabase.rpc('facility_set_public_logo', { p_owner_id: ownerId, p_path: publicPath });
+      if (error) return rpcFailure(error);
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'staff-list' || body.action === 'staff-invite' || body.action === 'staff-revoke') {
+      if (!allow('staff.manage')) return forbidden();
+      const rpc = body.action === 'staff-list'
+        ? await supabase.rpc('facility_list_staff', { p_actor_id: decoded.uid })
+        : body.action === 'staff-invite'
+          ? await supabase.rpc('facility_create_staff_invite', { p_actor_id: decoded.uid, p_email: text(body.email, 254), p_role: text(body.role, 40) })
+          : await supabase.rpc('facility_revoke_staff', {
+            p_actor_id: decoded.uid,
+            p_member_id: /^[0-9a-f-]{36}$/i.test(text(body.member_id, 40)) ? text(body.member_id, 40) : null,
+            p_invite_id: /^[0-9a-f-]{36}$/i.test(text(body.invite_id, 40)) ? text(body.invite_id, 40) : null,
+          });
+      if (rpc.error) {
+        if (rpc.error.code === '23505') return jsonResponse({ error: 'هذا الموظف مرتبط بالمؤسسة بالفعل.' }, 409);
+        return rpcFailure(rpc.error);
+      }
+      return jsonResponse({ ok: true, ...(body.action === 'staff-list' ? { staff: rpc.data } : {}), ...(body.action === 'staff-invite' ? { invite: rpc.data } : {}) });
+    }
+
+    if (body.action === 'get') {
+      const { data, error } = await supabase.rpc('get_my_facility', { p_owner_id: ownerId, p_facility_type: facilityType });
+      if (error) return rpcFailure(error);
+      const { data: codeRow } = await supabase.from('profiles').select('professional_code').eq('user_id', ownerId).maybeSingle();
+      return jsonResponse({ ok: true, ...data, account_code: codeRow?.professional_code ?? null, my_role: ownerAccount ? 'institution_owner' : null, my_permissions: permissions });
+    }
+    if (body.action === 'billing') {
+      const { data, error } = await supabase.rpc('get_facility_billing', { p_owner_id: ownerId });
+      if (error) return rpcFailure(error);
+      return jsonResponse({ ok: true, billing: data });
+    }
+    if (body.action === 'update-profile' || body.action === 'set-services') {
+      const isClinic = facilityType === 'clinic_private';
+      const profileLimits: Record<string, number> = {
+        description: 1500, phone: 32, phone_secondary: 32, contact_email: 160,
+        website: 200, working_hours: 500, other_services: 500,
+      };
+      let profile: Record<string, unknown> = pick(body.data, profileLimits);
+      if (!isClinic && body.action === 'update-profile') {
+        const input = body.data && typeof body.data === 'object' ? body.data as Record<string, unknown> : {};
+        const counts = pick(input, { bed_capacity: 6, room_count: 6, building_count: 5 });
+        profile = {
+          ...profile, ...counts, technical_platform: text(input.technical_platform, 500),
+          has_emergency: input.has_emergency === true, has_operating_theatre: input.has_operating_theatre === true,
+        };
+      }
+      const codes = Array.isArray(body.codes)
+        ? body.codes.filter((code): code is string => typeof code === 'string' && /^[a-z0-9_]{2,60}$/.test(code)).slice(0, 40)
+        : [];
+      const prefix = isClinic ? 'clinic' : 'hospital';
+      const result = body.action === 'update-profile'
+        ? await supabase.rpc(isClinic ? 'clinic_update_operational_profile' : 'hospital_update_operational_profile', { p_owner_id: ownerId, p_data: profile })
+        : await supabase.rpc(`${prefix}_set_services`, { p_owner_id: ownerId, p_codes: codes });
+      if (result.error) {
+        if (result.error.message === 'SUBSCRIPTION_REQUIRED') {
+          return jsonResponse({ error: 'انتهت التجربة أو الاشتراك. جدّد الاشتراك لتعديل بيانات العيادة.' }, 402);
+        }
+        return rpcFailure(result.error);
+      }
+      return jsonResponse({ ok: true });
+    }
+    if (body.action === 'save-draft') {
+      const draft = cleanDraft(body.data);
+      const invalid = validateDraft(draft);
+      if (invalid) return jsonResponse({ error: invalid }, 400);
+      const { error } = await supabase.rpc('save_facility_draft', {
+        p_owner_id: ownerId, p_facility_type: facilityType, p_data: draft,
+      });
+      if (error) return rpcFailure(error);
+      return jsonResponse({ ok: true });
+    }
+    if (body.action === 'remove-document') {
+      const documentId = text(body.document_id, 40);
+      if (!/^[0-9a-f-]{36}$/i.test(documentId)) return jsonResponse({ error: 'معرّف الوثيقة غير صالح.' }, 400);
+      const { data: path, error } = await supabase.rpc('remove_facility_document', {
+        p_owner_id: ownerId, p_document_id: documentId,
+      });
+      if (error) return rpcFailure(error);
+      if (typeof path === 'string') await supabase.storage.from(BUCKET).remove([path]);
+      return jsonResponse({ ok: true });
+    }
+    if (body.action === 'submit') {
+      const { data, error } = await supabase.rpc('submit_facility_for_review', { p_owner_id: ownerId });
+      if (error) return rpcFailure(error);
+      return jsonResponse({ ok: true, ...data });
+    }
+    if (body.action === 'mark-notifications-read') {
+      const { error } = await supabase.rpc('mark_facility_notifications_read', { p_owner_id: ownerId });
+      if (error) return rpcFailure(error);
+      return jsonResponse({ ok: true });
+    }
+    return jsonResponse({ error: 'إجراء غير معروف.' }, 400);
+  } catch (error) {
+    if (error instanceof Response) return jsonResponse({ error: await error.text() }, error.status);
+    console.error('facility-registration failed', error);
+    return jsonResponse({ error: 'تعذر تنفيذ العملية.' }, 500);
+  }
+});

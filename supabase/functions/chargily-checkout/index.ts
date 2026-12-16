@@ -10,7 +10,7 @@ const chargilyApis = {
   live: 'https://pay.chargily.net/api/v2',
 } as const;
 type ChargilyMode = keyof typeof chargilyApis;
-const professionalRoles = new Set(['doctor', 'pharmacy', 'lab', 'radiology']);
+const professionalRoles = new Set(['doctor', 'pharmacy', 'lab', 'radiology', 'clinic']);
 
 type JsonRecord = Record<string, unknown>;
 
