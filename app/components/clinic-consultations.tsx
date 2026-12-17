@@ -4,6 +4,7 @@ import { useFacilityLocale } from '@/lib/facility-i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { formatDate, type ClinicConsultation, type ClinicConsultationList, type PrescriptionLine } from '@/lib/facility';
 import { card, input, primary, secondary, useClinicRequest } from './clinic-common';
+import { ClinicExamRequests } from './clinic-exam-requests';
 
 const textFields = [
   { key: 'symptoms', label: 'الأعراض' }, { key: 'examination', label: 'الفحص السريري' },
@@ -124,6 +125,10 @@ export function ClinicConsultations() {
             <button type="button" className={secondary} onClick={close}>{t('إغلاق')}</button>
           </div>
         </form>
+      )}
+
+      {draft && opened && (
+        <ClinicExamRequests key={opened.id} consultationId={opened.id} suggestions={{ lab: opened.lab_requests, radiology: opened.radiology_requests }} />
       )}
 
       {opened && opened.prescription.length > 0 && (

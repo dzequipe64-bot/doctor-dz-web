@@ -329,6 +329,51 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, result: rpc.data ?? null });
     }
 
+    if (body.action === 'clinic-patient-link') {
+      const patientId = text(body.patient_id, 40);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(patientId)) return jsonResponse({ error: 'إحدى القيم غير صالحة.' }, 400);
+      // Role, ownership, consent cooldown and daily limit are all checked inside the database function.
+      const { data, error } = await supabase.rpc('clinic_patient_link', {
+        p_actor_id: decoded.uid, p_patient_id: patientId, p_action: text(body.operation, 10), p_code: text(body.code, 40),
+      });
+      if (error) {
+        const code = String(error.code);
+        if (code === '42501') return forbidden();
+        if (code === 'P0001') return jsonResponse({ error: 'التجربة أو الاشتراك غير ساريين.' }, 402);
+        if (code === 'P0002') return jsonResponse({ error: 'العنصر غير موجود في عيادتك.' }, 404);
+        if (code === 'CL006') return jsonResponse({ error: 'لا يوجد حساب مريض بهذا الكود.' }, 404);
+        if (code === 'CL005') return jsonResponse({ error: 'رفض المريض الربط مؤخراً. أعد المحاولة بعد أسبوع.' }, 409);
+        if (code === '23505') return jsonResponse({ error: 'هذا الملف أو هذا الحساب مرتبط أو بانتظار الموافقة.' }, 409);
+        if (code === '54000') return jsonResponse({ error: 'بلغت العيادة الحد اليومي لطلبات الربط.' }, 429);
+        if (code === '22023') return jsonResponse({ error: 'كود المريض غير صالح.' }, 400);
+        return rpcFailure(error);
+      }
+      return jsonResponse({ ok: true, result: data });
+    }
+
+    if (body.action === 'clinic-exam-requests') {
+      const consultationId = text(body.consultation_id, 40);
+      const data = body.data && typeof body.data === 'object' ? body.data : {};
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(consultationId) || JSON.stringify(data).length > 6000) {
+        return jsonResponse({ error: 'إحدى القيم غير صالحة.' }, 400);
+      }
+      // Who may read or send, the patient link and the provider are all checked inside the database function.
+      const { data: result, error } = await supabase.rpc('clinic_exam_requests_action', {
+        p_actor_id: decoded.uid, p_consultation_id: consultationId, p_action: text(body.operation, 10), p_data: data,
+      });
+      if (error) {
+        const code = String(error.code);
+        if (code === '42501') return forbidden();
+        if (code === 'P0001') return jsonResponse({ error: 'التجربة أو الاشتراك غير ساريين.' }, 402);
+        if (code === 'P0002') return jsonResponse({ error: 'العنصر غير موجود في عيادتك.' }, 404);
+        if (code === 'CL007') return jsonResponse({ error: 'حساب المريض غير مرتبط.' }, 409);
+        if (code === '54000') return jsonResponse({ error: 'بلغت العيادة الحد اليومي للطلبات.' }, 429);
+        if (['22023', '23514', '22P02'].includes(code)) return jsonResponse({ error: 'إحدى القيم غير صالحة. اختر المنفّذ واكتب الفحوصات.' }, 400);
+        return rpcFailure(error);
+      }
+      return jsonResponse({ ok: true, result });
+    }
+
     if (body.action === 'send-notice') {
       const { error } = await supabase.rpc('facility_send_notice', {
         p_actor_id: decoded.uid, p_recipient_code: text(body.recipient_code, 40),

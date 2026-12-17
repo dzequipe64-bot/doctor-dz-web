@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Notice, PageFrame, SignInPrompt, useVerifiedProfile } from '@/app/phase2-ui';
 import { requireSupabaseClient } from '@/lib/supabase';
+import { ClinicExamOrders } from '@/app/components/clinic-exam-orders';
 
 type Patient = { patient_id: string; full_name: string; patient_code: string };
 type ValueRow = { id: number; name: string; value: string; unit: string };
@@ -259,6 +260,8 @@ export default function LabIntakePage() {
             </div>
           )}
         </section>
+
+        <ClinicExamOrders />
 
         <div className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr]">
           <section className="h-fit rounded-[24px] border border-sky-100 bg-white p-5 shadow-sm sm:p-7">

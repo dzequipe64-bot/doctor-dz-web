@@ -6,6 +6,7 @@ import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import type { User } from 'firebase/auth';
 import { Notice, Phase2Header, SignInPrompt } from '@/app/phase2-ui';
 import { CopyCode } from '@/app/components/copy-code';
+import { MyClinics } from '@/app/components/my-clinics';
 import { getFirebaseApp } from '@/lib/firebase';
 import { requireSupabaseClient } from '@/lib/supabase';
 
@@ -102,6 +103,8 @@ export default function AccountPage() {
             {(account.patient_code ?? account.professional_code) && (
               <CopyCode code={(account.patient_code ?? account.professional_code)!} label="كود حسابك (شاركه عند التنسيق مع مؤسسة أو طبيب)" />
             )}
+
+            {account.category === 'patient' && <MyClinics />}
 
             <section className="rounded-[24px] border border-sky-100 bg-white p-6 shadow-sm" aria-labelledby="notices-title">
               <h2 id="notices-title" className="text-lg font-black text-brand-deep">الإشعارات الواردة</h2>

@@ -355,3 +355,21 @@ test('clinic billing compares against the stored clinic_private type', () => {
   assert.match(sql, /f\.facility_type = 'clinic_private' and f\.verification_status = 'APPROVED'/);
   assert.match(sql, /not exists \(select 1 from public\.subscriptions/);
 });
+
+test('patient account links need consent and never carry medical data', () => {
+  const sql = code(read('supabase', 'migrations', '066_clinic_patient_link.sql'));
+  assert.match(sql, /status text not null default 'pending'/);
+  assert.match(sql, /revoke all on public\.clinic_patient_links from public, anon, authenticated/);
+  assert.match(sql, /l\.account_user_id = auth\.jwt\(\) ->> 'sub'/);
+  assert.match(sql, /where l\.patient_id = p_patient_id and l\.status = 'active'/);
+  assert.doesNotMatch(sql, /allergies|diagnosis|medical_history|chronic_conditions/);
+});
+
+test('clinic exam requests reach a provider only after the patient approves', () => {
+  const sql = code(read('supabase', 'migrations', '067_clinic_exam_requests.sql'));
+  assert.match(sql, /status text not null default 'pending_patient'/);
+  assert.match(sql, /revoke all on public\.clinic_exam_requests from public, anon, authenticated/);
+  assert.match(sql, /r\.status in \('requested', 'accepted'\)/);
+  assert.match(sql, /consultation\.doctor_user_id <> p_actor_id/);
+  assert.match(sql, /r\.account_user_id = auth\.jwt\(\) ->> 'sub'/);
+});

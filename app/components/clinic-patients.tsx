@@ -5,6 +5,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { appointmentStatusLabels, formatDate, type ClinicPatient, type ClinicPatientList } from '@/lib/facility';
 import { card, input, primary, secondary, useClinicRequest } from './clinic-common';
 
+type Link = { status: 'none' | 'pending' | 'active' | 'declined' | 'revoked' | 'removed' };
+const linkLabels: Record<Link['status'], string> = {
+  none: 'غير مرتبط', pending: 'بانتظار موافقة المريض', active: 'مرتبط: يرى المريض مواعيده ويتلقى الإشعارات',
+  declined: 'رفض المريض الربط', revoked: 'ألغى المريض الربط', removed: 'أُلغي الربط',
+};
 const empty = { full_name: '', birth_date: '', sex: '', phone: '', email: '', address: '', allergies: '', chronic_conditions: '', medical_history: '' };
 type Form = typeof empty;
 const identity: { key: keyof Form; label: string; type?: string }[] = [
@@ -23,6 +28,8 @@ export function ClinicPatients() {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<ClinicPatient | 'new' | null>(null);
   const [form, setForm] = useState<Form>(empty);
+  const [link, setLink] = useState<Link | null>(null);
+  const [code, setCode] = useState('');
 
   const load = useCallback(async (term: string) => {
     const result = await request<ClinicPatientList>({ action: 'clinic-patients', search: term });
@@ -31,10 +38,21 @@ export function ClinicPatients() {
 
   useEffect(() => { if (user) void load(''); }, [user, load]);
 
+  const changeLink = async (patientId: string, operation: 'status' | 'request' | 'remove') => {
+    const result = await request<Link>(
+      { action: 'clinic-patient-link', patient_id: patientId, operation, code },
+      operation === 'status' ? undefined : t('تم الحفظ.'),
+    );
+    if (result) setLink(result);
+  };
+
   const show = async (id: string) => {
     const patient = await request<ClinicPatient>({ action: 'clinic-patient', patient_id: id });
     if (!patient) return;
     setOpen(patient);
+    setLink(null);
+    setCode('');
+    if (list?.front_desk) void changeLink(id, 'status');
     setForm({
       full_name: patient.full_name, birth_date: patient.birth_date ?? '', sex: patient.sex, phone: patient.phone,
       email: patient.email, address: patient.address, allergies: patient.medical?.allergies ?? '',
@@ -77,6 +95,22 @@ export function ClinicPatients() {
               </select>
             </label>
           </fieldset>
+          {patient && link && (
+            <div className="space-y-2 rounded-2xl border border-sky-100 bg-sky-50/50 p-4 text-sm">
+              <h3 className="font-black text-brand-deep">{t('حساب المريض في Doctor DZ')}</h3>
+              <p className="text-slate-700">{t(linkLabels[link.status])}</p>
+              {link.status === 'pending' || link.status === 'active' ? (
+                <button type="button" disabled={busy} className={secondary} onClick={() => void changeLink(patient.id, 'remove')}>{t('إلغاء الربط')}</button>
+              ) : list?.has_access && (
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="block grow font-bold text-slate-700">{t('كود حساب المريض')}
+                    <input dir="ltr" placeholder="DZ-XXXXXXXXXXXX" className={input} value={code} onChange={(e) => setCode(e.target.value)} />
+                  </label>
+                  <button type="button" disabled={busy || code.trim().length < 15} className={primary} onClick={() => void changeLink(patient.id, 'request')}>{t('طلب الربط')}</button>
+                </div>
+              )}
+            </div>
+          )}
           {patient?.medical && (
             <fieldset disabled={!canMedical || busy} className="space-y-3 rounded-2xl border border-rose-100 bg-rose-50/40 p-4">
               <legend className="px-2 text-sm font-black text-rose-800">{t('الملف الطبي')}</legend>
