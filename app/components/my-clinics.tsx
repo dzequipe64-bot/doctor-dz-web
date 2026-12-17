@@ -18,6 +18,9 @@ const examStatuses: Record<string, string> = {
   rejected: 'تعذر تنفيذه', declined: 'رفضته',
 };
 
+type Booking = { id: string; clinic: string; date: string; status: 'pending' | 'accepted' | 'declined'; answer: string };
+const bookingStatuses = { pending: 'بانتظار رد العيادة', accepted: 'قُبل وحُجز الموعد', declined: 'لم يُقبل' };
+
 const when = (value: string) => new Date(value).toLocaleString('ar-DZ-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Algiers' });
 const button = 'focus-ring rounded-full px-5 py-2 text-sm font-bold disabled:opacity-60';
 
@@ -25,6 +28,7 @@ const button = 'focus-ring rounded-full px-5 py-2 text-sm font-bold disabled:opa
 export function MyClinics() {
   const [links, setLinks] = useState<ClinicLink[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
+  const [bookings, setBookings] = useState<Booking[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -35,6 +39,9 @@ export function MyClinics() {
     const requests = await requireSupabaseClient().rpc('get_my_clinic_exam_requests');
     if (requests.error) setError('تعذر تحميل طلبات الفحص.');
     else setExams(requests.data as Exam[]);
+    const sent = await requireSupabaseClient().rpc('get_my_clinic_bookings');
+    if (sent.error) setError('تعذر تحميل طلبات المواعيد.');
+    else setBookings(sent.data as Booking[]);
   }, []);
 
   useEffect(() => { void load(); }, [load]);
@@ -52,6 +59,15 @@ export function MyClinics() {
     setBusy(true);
     setError('');
     const { error: requestError } = await requireSupabaseClient().rpc('respond_my_clinic_exam_request', { p_id: id, p_accept: accept });
+    await load();
+    if (requestError) setError('تعذر تنفيذ الطلب.');
+    setBusy(false);
+  };
+
+  const cancelBooking = async (id: string) => {
+    setBusy(true);
+    setError('');
+    const { error: requestError } = await requireSupabaseClient().rpc('cancel_my_clinic_booking', { p_id: id });
     await load();
     if (requestError) setError('تعذر تنفيذ الطلب.');
     setBusy(false);
@@ -92,6 +108,23 @@ export function MyClinics() {
           </li>
         ))}
       </ul>
+      {bookings.length > 0 && (
+        <>
+          <h3 className="mt-6 font-black text-brand-deep">طلبات المواعيد</h3>
+          <ul className="mt-3 space-y-3">
+            {bookings.map((booking) => (
+              <li key={booking.id} className="rounded-2xl border border-slate-100 p-4 text-sm">
+                <p className="font-black text-slate-800">{booking.clinic} · {booking.date}</p>
+                <p className="text-slate-500">{bookingStatuses[booking.status]}</p>
+                {booking.answer && <p className="mt-1 text-slate-700">{booking.answer}</p>}
+                {booking.status === 'pending' && (
+                  <button type="button" disabled={busy} onClick={() => { if (window.confirm('إلغاء طلب الموعد؟')) void cancelBooking(booking.id); }} className={`${button} mt-2 border border-rose-200 text-rose-800`}>إلغاء الطلب</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {exams.length > 0 && (
         <>
           <h3 className="mt-6 font-black text-brand-deep">طلبات الفحص</h3>

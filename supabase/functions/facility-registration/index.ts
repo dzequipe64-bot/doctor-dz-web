@@ -374,6 +374,29 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, result });
     }
 
+    if (body.action === 'clinic-bookings') {
+      const data = body.data && typeof body.data === 'object' ? body.data : {};
+      if (JSON.stringify(data).length > 2000) return jsonResponse({ error: 'إحدى القيم غير صالحة.' }, 400);
+      // Front desk role, subscription, working hours and overlaps are all checked inside the database.
+      const { data: result, error } = await supabase.rpc('clinic_booking_action', {
+        p_actor_id: decoded.uid, p_action: text(body.operation, 10), p_data: data,
+      });
+      if (error) {
+        const code = String(error.code);
+        if (code === '42501') return forbidden();
+        if (code === 'P0001') return jsonResponse({ error: 'التجربة أو الاشتراك غير ساريين.' }, 402);
+        if (code === 'P0002') return jsonResponse({ error: 'العنصر غير موجود في عيادتك.' }, 404);
+        if (code === '23P01') return jsonResponse({ error: 'للطبيب موعد آخر في هذا الوقت.' }, 409);
+        if (code === 'CL001') return jsonResponse({ error: 'الوقت خارج ساعات عمل الطبيب.' }, 409);
+        if (code === '23505') return jsonResponse({ error: 'هذا الملف مرتبط بحساب آخر.' }, 409);
+        if (['22023', '23514', '22007', '22008', '22P02', '23502'].includes(code)) {
+          return jsonResponse({ error: 'إحدى القيم غير صالحة. اختر الطبيب والتاريخ والساعة.' }, 400);
+        }
+        return rpcFailure(error);
+      }
+      return jsonResponse({ ok: true, result });
+    }
+
     if (body.action === 'send-notice') {
       const { error } = await supabase.rpc('facility_send_notice', {
         p_actor_id: decoded.uid, p_recipient_code: text(body.recipient_code, 40),

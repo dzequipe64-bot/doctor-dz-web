@@ -373,3 +373,11 @@ test('clinic exam requests reach a provider only after the patient approves', ()
   assert.match(sql, /consultation\.doctor_user_id <> p_actor_id/);
   assert.match(sql, /r\.account_user_id = auth\.jwt\(\) ->> 'sub'/);
 });
+
+test('appointment requests come from patient accounts and are handled by the front desk', () => {
+  const sql = code(read('supabase', 'migrations', '068_clinic_booking_requests.sql'));
+  assert.match(sql, /revoke all on public\.clinic_booking_requests from public, anon, authenticated/);
+  assert.match(sql, /category::text = 'patient' and status = 'ready'/);
+  assert.match(sql, /if not \(context->>'front_desk'\)::boolean/);
+  assert.match(sql, /public\.clinic_save_appointment\(p_actor_id/);
+});

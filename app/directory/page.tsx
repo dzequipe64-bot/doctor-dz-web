@@ -6,7 +6,7 @@ import { facilityMediaUrl, professionalMediaUrl } from '@/lib/professional-media
 import { requirePublicSupabaseClient } from '@/lib/supabase';
 import { FacilityLocaleToggle, useFacilityLocale } from '@/lib/facility-i18n';
 
-type DirectoryEntry = { display_name: string; category: 'doctor' | 'lab' | 'pharmacy' | 'radiology' | 'clinic' | 'hospital'; badges?: string[]; logo_url?: string | null; wilaya: string | null; specialty: string | null; address?: string | null; latitude?: number | null; longitude?: number | null; photo_path?: string | null; logo_path?: string | null; headline?: string | null; bio?: string | null; phone?: string | null; website?: string | null; working_hours?: string | null; services?: string[] | null; experiences?: Array<{ title: string; year: string; description: string }> | null };
+type DirectoryEntry = { id?: string; display_name: string; category: 'doctor' | 'lab' | 'pharmacy' | 'radiology' | 'clinic' | 'hospital'; badges?: string[]; logo_url?: string | null; wilaya: string | null; specialty: string | null; address?: string | null; latitude?: number | null; longitude?: number | null; photo_path?: string | null; logo_path?: string | null; headline?: string | null; bio?: string | null; phone?: string | null; website?: string | null; working_hours?: string | null; services?: string[] | null; experiences?: Array<{ title: string; year: string; description: string }> | null };
 
 const baseColumns = 'display_name, category, wilaya, specialty, address, latitude, longitude';
 const profileColumns = `${baseColumns}, photo_path, logo_path, headline, bio, phone, website, working_hours, services, experiences`;
@@ -15,7 +15,7 @@ const labels = { doctor: 'طبيب', lab: 'مختبر', pharmacy: 'صيدلية'
 const nearbyCategories = new Set(['pharmacy', 'clinic', 'hospital']);
 
 type FacilityRow = {
-  category: 'clinic' | 'hospital'; display_name: string; facility_kind: string | null; description: string | null;
+  id: string; category: 'clinic' | 'hospital'; display_name: string; facility_kind: string | null; description: string | null;
   wilaya: string | null; commune: string | null; address: string | null; latitude: number | null; longitude: number | null;
   phone: string | null; website: string | null; working_hours: string | null; has_emergency: boolean | null;
   has_operating_theatre: boolean | null; bed_capacity: number | null; logo_path: string | null; services: string[] | null;
@@ -27,7 +27,7 @@ function facilityEntry(row: FacilityRow): DirectoryEntry {
     row.bed_capacity ? `${row.bed_capacity} سريراً` : '',
   ].filter(Boolean);
   return {
-    display_name: row.display_name, category: row.category, wilaya: row.wilaya, specialty: row.facility_kind,
+    id: row.id, display_name: row.display_name, category: row.category, wilaya: row.wilaya, specialty: row.facility_kind,
     address: [row.address, row.commune].filter(Boolean).join('، ') || null,
     latitude: row.latitude == null ? null : Number(row.latitude), longitude: row.longitude == null ? null : Number(row.longitude),
     bio: row.description, phone: row.phone, website: row.website, working_hours: row.working_hours,
@@ -73,7 +73,7 @@ export default function DirectoryPage() {
         const professionals = (data ?? []) as unknown as DirectoryEntry[];
         // Facilities are optional: an unmigrated database must not hide the professionals.
         const { data: facilityRows } = await requirePublicSupabaseClient().from('public_facility_directory')
-          .select('category, display_name, facility_kind, description, wilaya, commune, address, latitude, longitude, phone, website, working_hours, has_emergency, has_operating_theatre, bed_capacity, logo_path, services')
+          .select('id, category, display_name, facility_kind, description, wilaya, commune, address, latitude, longitude, phone, website, working_hours, has_emergency, has_operating_theatre, bed_capacity, logo_path, services')
           .order('display_name', { ascending: true });
         const facilities = ((facilityRows ?? []) as unknown as FacilityRow[]).map(facilityEntry);
         if (!queryError) setEntries([...professionals, ...facilities]);
@@ -182,6 +182,9 @@ export default function DirectoryPage() {
               {distance !== null && <p className="mt-2 text-sm font-bold text-emerald-800">{distance < 1 ? `${Math.round(distance * 1000)} ${t('متر')}` : `${distance.toFixed(1)} ${t('كم')}`} {t('من موقعك')}</p>}
               {entry.latitude != null && entry.longitude != null && (
                 <a href={`https://www.openstreetmap.org/?mlat=${entry.latitude}&mlon=${entry.longitude}#map=16/${entry.latitude}/${entry.longitude}`} target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full border border-sky-200 px-4 py-2 text-sm font-bold text-brand-dark">{t('فتح الموقع على الخريطة')}</a>
+              )}
+              {entry.category === 'clinic' && entry.id && (
+                <Link href={`/directory/clinic?id=${entry.id}`} className="focus-ring ms-2 mt-4 inline-flex rounded-full bg-brand-dark px-4 py-2 text-sm font-bold text-white">{t('صفحة العيادة وطلب موعد')}</Link>
               )}
               {hasDetails && (
                 <details className="mt-4 border-t border-sky-100 pt-3">
