@@ -298,3 +298,60 @@ test('Phase 10b: account codes, notices to registered accounts only, global audi
   assert.match(read('app', 'components', 'facility-home.tsx'), /CopyCode/);
   assert.match(read('app', 'directory', 'page.tsx'), /FacilityLocaleToggle/);
 });
+
+test('clinic departments and doctors stay server-only and write-gated', () => {
+  const sql = code(read('supabase', 'migrations', '058_clinic_departments_doctors.sql'));
+  assert.match(sql, /revoke all on public\.clinic_departments, public\.clinic_doctor_profiles, public\.clinic_doctor_schedules\s+from public, anon, authenticated/);
+  for (const name of ['clinic_save_department', 'clinic_save_doctor']) {
+    const body = sql.slice(sql.indexOf(`function public.${name}(`));
+    assert.match(body.slice(0, body.indexOf('$$;')), /clinic_context\(p_actor_id, true\)/);
+  }
+  assert.match(sql, /facility_type <> 'clinic_private'/);
+  assert.match(sql, /p_write and not active/);
+});
+
+test('clinic patients and appointments stay server-only, private and double-booking safe', () => {
+  const sql = code(read('supabase', 'migrations', '061_clinic_patients_appointments.sql'));
+  assert.match(sql, /revoke all on public\.clinic_patients, public\.clinic_appointments from public, anon, authenticated/);
+  assert.match(sql, /exclude using gist \(\s*doctor_user_id extensions\.gist_text_ops with =,\s*tstzrange\(starts_at, ends_at\) with &&/);
+  assert.match(sql, /'medical_view', actor_role in \('technical_director', 'nurse'\) or own_member is not null/);
+  for (const name of ['clinic_save_patient', 'clinic_save_appointment', 'clinic_set_appointment_status']) {
+    const body = sql.slice(sql.indexOf(`function public.${name}(`));
+    assert.match(body.slice(0, body.indexOf('$$;')), /has_access/);
+  }
+});
+
+test('clinic consultations are written by the treating doctor only and lock when closed', () => {
+  const sql = code(read('supabase', 'migrations', '062_clinic_consultations.sql'));
+  assert.match(sql, /revoke all on public\.clinic_consultations from public, anon, authenticated/);
+  const save = sql.slice(sql.indexOf('function public.clinic_save_consultation('));
+  assert.match(save, /own_member is null/);
+  assert.match(save, /has_access/);
+  assert.match(save, /doctor_user_id = p_actor_id and status = 'open'/);
+});
+
+test('clinic finance keeps money tables private, blocks overpayment and limits the secretary', () => {
+  const sql = code(read('supabase', 'migrations', '063_clinic_finance.sql'));
+  assert.match(sql, /revoke all on public\.clinic_price_items, public\.clinic_invoices, public\.clinic_payments, public\.clinic_expenses\s+from public, anon, authenticated/);
+  assert.match(sql, /actor_role in \('general_director', 'administrator', 'accountant'\)/);
+  assert.match(sql, /not manage and p_action not in \('create_invoice', 'add_payment'\)/);
+  assert.match(sql, /for update;[\s\S]*amount > invoice\.total_dzd - paid/);
+  assert.match(sql, /has_access/);
+  assert.doesNotMatch(sql, /delete from/);
+});
+
+test('clinic stock never goes negative and a nurse can only take stock out', () => {
+  const sql = code(read('supabase', 'migrations', '064_clinic_inventory.sql'));
+  assert.match(sql, /revoke all on public\.clinic_stock_items[^;]*from public, anon, authenticated/);
+  assert.match(sql, /quantity integer not null default 0 check \(quantity between 0 and 1000000\)/);
+  assert.match(sql, /not manage and coalesce\(change, 0\) >= 0/);
+  assert.match(sql, /has_access/);
+  assert.doesNotMatch(sql, /delete from/);
+});
+
+test('clinic billing compares against the stored clinic_private type', () => {
+  const sql = code(read('supabase', 'migrations', '065_fix_clinic_trial_type.sql'));
+  assert.match(sql, /replace\(pg_catalog\.pg_get_functiondef/);
+  assert.match(sql, /f\.facility_type = 'clinic_private' and f\.verification_status = 'APPROVED'/);
+  assert.match(sql, /not exists \(select 1 from public\.subscriptions/);
+});

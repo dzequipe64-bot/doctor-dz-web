@@ -160,3 +160,53 @@ export type StaffList = {
   members: { id: string; role: string; status: string; name: string; email: string | null; created_at: string }[];
   invites: { id: string; email: string; role: string; expires_at: string }[];
 };
+
+export type ClinicDepartment = {
+  id: string; name: string; description: string; working_hours: string; status: 'active' | 'inactive'; doctor_count: number;
+};
+export type ClinicDoctor = {
+  member_id: string; name: string; email: string | null; status: 'active' | 'disabled'; department_id: string | null;
+  specialty: string; consultation_minutes: number; schedule: { weekday: number; starts: string; ends: string }[];
+};
+export type ClinicStructure = {
+  can_manage: boolean; has_access: boolean; departments: ClinicDepartment[]; doctors: ClinicDoctor[];
+};
+
+export const appointmentStatusLabels: Record<string, string> = {
+  scheduled: 'محجوز', confirmed: 'مؤكد', arrived: 'وصل المريض', completed: 'منتهٍ', canceled: 'ملغى', no_show: 'لم يحضر',
+};
+export type ClinicCare = {
+  has_access: boolean; front_desk: boolean; admin_details: boolean; appointments_view: boolean;
+  medical_view: boolean; medical_edit: boolean;
+};
+export type ClinicPatientRow = { id: string; file_number: number; full_name: string; phone: string | null; birth_date: string | null };
+export type ClinicPatientList = ClinicCare & { total: number; patients: ClinicPatientRow[] };
+export type ClinicPatient = {
+  id: string; file_number: number; full_name: string; birth_date: string | null; sex: string;
+  phone: string; email: string; address: string;
+  medical: { allergies: string; chronic_conditions: string; medical_history: string } | null;
+  visits: { starts_at: string; status: string; doctor: string }[];
+};
+export type ClinicAppointment = {
+  id: string; patient_id: string; patient: string; file_number: number; member_id: string; doctor: string;
+  department: string | null; status: string; reason: string; date: string; time: string; own: boolean | null;
+};
+export type ClinicAppointmentList = ClinicCare & {
+  appointments: ClinicAppointment[]; doctors: { member_id: string; name: string; minutes: number }[];
+};
+export type ClinicStats = {
+  patients_total: number; today_total: number; today: ClinicAppointment[]; monthly: { month: string; count: number }[];
+};
+
+export type PrescriptionLine = { medicine: string; dosage: string; frequency: string; duration: string };
+export type ClinicConsultationList = {
+  has_access: boolean; can_write: boolean;
+  patients: { id: string; file_number: number; full_name: string }[];
+  consultations: { id: string; patient: string; file_number: number; doctor: string; diagnosis: string; status: 'open' | 'closed'; created_at: string }[];
+};
+export type ClinicConsultation = {
+  id: string; patient_id: string; appointment_id: string | null; status: 'open' | 'closed'; created_at: string;
+  symptoms: string; examination: string; observations: string; diagnosis: string; report: string;
+  lab_requests: string; radiology_requests: string; prescription: PrescriptionLine[];
+  can_edit: boolean; patient: string; birth_date: string | null; allergies: string; doctor: string; clinic: string;
+};

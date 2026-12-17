@@ -221,6 +221,114 @@ Deno.serve(async (request: Request) => {
     if (body.action === 'update-profile' && !allow('profile.edit')) return forbidden();
     if (body.action === 'set-services' && !allow('services.edit')) return forbidden();
 
+    if (['clinic-structure', 'clinic-save-department', 'clinic-save-doctor'].includes(String(body.action))) {
+      const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
+      // Role, approval and subscription checks live in clinic_context inside the database.
+      const rpc = body.action === 'clinic-structure'
+        ? await supabase.rpc('clinic_get_structure', { p_actor_id: decoded.uid })
+        : body.action === 'clinic-save-department'
+          ? await supabase.rpc('clinic_save_department', {
+            p_actor_id: decoded.uid, p_id: uuid(body.id), p_name: text(body.name, 100),
+            p_description: text(body.description, 500), p_working_hours: text(body.working_hours, 300), p_active: body.active !== false,
+          })
+          : await supabase.rpc('clinic_save_doctor', {
+            p_actor_id: decoded.uid, p_member_id: uuid(body.member_id), p_department_id: uuid(body.department_id),
+            p_specialty: text(body.specialty, 100), p_minutes: Number(body.consultation_minutes),
+            p_schedule: Array.isArray(body.schedule) ? body.schedule.slice(0, 7) : [], p_active: body.active !== false,
+          });
+      if (rpc.error) {
+        const code = rpc.error.code;
+        if (code === '42501') return forbidden();
+        if (code === 'P0001') return jsonResponse({ error: 'التجربة أو الاشتراك غير ساريين.' }, 402);
+        if (code === '23505') return jsonResponse({ error: 'يوجد قسم بهذا الاسم.' }, 409);
+        if (code === 'P0002') return jsonResponse({ error: 'العنصر غير موجود في عيادتك.' }, 404);
+        if (['22023', '23514', '22007', '22008', '22P02'].includes(String(code))) {
+          return jsonResponse({ error: 'إحدى القيم المدخلة غير صالحة. تأكد من الاسم وأوقات العمل.' }, 400);
+        }
+        return rpcFailure(rpc.error);
+      }
+      return jsonResponse({ ok: true, ...(body.action === 'clinic-structure' ? { structure: rpc.data } : {}) });
+    }
+
+    if (['clinic-patients', 'clinic-patient', 'clinic-save-patient', 'clinic-appointments', 'clinic-save-appointment', 'clinic-appointment-status', 'clinic-stats', 'clinic-consultations', 'clinic-consultation', 'clinic-save-consultation'].includes(String(body.action))) {
+      const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
+      const date = (value: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(text(value, 10)) ? text(value, 10) : null);
+      const actor = { p_actor_id: decoded.uid };
+      // Every permission, approval and subscription check lives in the database functions.
+      const calls: Record<string, () => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>> = {
+        'clinic-patients': () => supabase.rpc('clinic_list_patients', { ...actor, p_search: text(body.search, 120) }),
+        'clinic-patient': () => supabase.rpc('clinic_get_patient', { ...actor, p_patient_id: uuid(body.patient_id) }),
+        'clinic-save-patient': () => supabase.rpc('clinic_save_patient', {
+          ...actor, p_patient_id: uuid(body.patient_id),
+          p_data: pick(body.data, { full_name: 120, birth_date: 10, sex: 6, phone: 32, email: 160, address: 300, allergies: 1000, chronic_conditions: 1000, medical_history: 3000 }),
+        }),
+        'clinic-appointments': () => supabase.rpc('clinic_list_appointments', { ...actor, p_from: date(body.from), p_to: date(body.to) }),
+        'clinic-save-appointment': () => supabase.rpc('clinic_save_appointment', {
+          ...actor, p_id: uuid(body.id), p_patient_id: uuid(body.patient_id), p_member_id: uuid(body.member_id),
+          p_date: date(body.date), p_time: /^\d{2}:\d{2}$/.test(text(body.time, 5)) ? text(body.time, 5) : null, p_reason: text(body.reason, 300),
+        }),
+        'clinic-appointment-status': () => supabase.rpc('clinic_set_appointment_status', { ...actor, p_id: uuid(body.id), p_status: text(body.status, 12) }),
+        'clinic-stats': () => supabase.rpc('clinic_get_stats', actor),
+        'clinic-consultations': () => supabase.rpc('clinic_list_consultations', actor),
+        'clinic-consultation': () => supabase.rpc('clinic_get_consultation', { ...actor, p_id: uuid(body.id) }),
+        'clinic-save-consultation': () => {
+          const data = body.data && typeof body.data === 'object' ? body.data as Record<string, unknown> : {};
+          return supabase.rpc('clinic_save_consultation', {
+            ...actor, p_id: uuid(body.id), p_patient_id: uuid(body.patient_id), p_appointment_id: uuid(body.appointment_id),
+            p_close: body.close === true,
+            p_data: {
+              ...pick(data, { symptoms: 3000, examination: 3000, observations: 3000, diagnosis: 2000, report: 5000, lab_requests: 1500, radiology_requests: 1500 }),
+              prescription: (Array.isArray(data.prescription) ? data.prescription.slice(0, 30) : [])
+                .map((line) => pick(line, { medicine: 120, dosage: 120, frequency: 120, duration: 120 })),
+            },
+          });
+        },
+      };
+      const rpc = await calls[String(body.action)]();
+      if (rpc.error) {
+        const code = String(rpc.error.code);
+        if (code === '42501') return forbidden();
+        if (code === 'P0001') return jsonResponse({ error: 'التجربة أو الاشتراك غير ساريين.' }, 402);
+        if (code === 'P0002') return jsonResponse({ error: 'العنصر غير موجود في عيادتك.' }, 404);
+        if (code === '23P01') return jsonResponse({ error: 'للطبيب موعد آخر في هذا الوقت.' }, 409);
+        if (code === 'CL001') return jsonResponse({ error: 'الوقت خارج ساعات عمل الطبيب.' }, 409);
+        if (['22023', '23514', '22007', '22008', '22P02'].includes(code)) {
+          return jsonResponse({ error: 'إحدى القيم غير صالحة. تأكد من الاسم والتاريخ والوقت.' }, 400);
+        }
+        return rpcFailure(rpc.error);
+      }
+      return jsonResponse({ ok: true, result: rpc.data ?? null });
+    }
+
+    if (['clinic-finance', 'clinic-finance-action', 'clinic-inventory', 'clinic-inventory-action'].includes(String(body.action))) {
+      const action = String(body.action);
+      const data = body.data && typeof body.data === 'object' ? body.data : {};
+      if (JSON.stringify(data).length > 12000) return jsonResponse({ error: 'بيانات الطلب كبيرة جداً.' }, 400);
+      const actor = { p_actor_id: decoded.uid };
+      const change = { ...actor, p_action: text(body.operation, 30), p_data: data };
+      // Roles, subscription, amounts and quantities are all checked inside the database functions.
+      const rpc = action === 'clinic-finance'
+        ? await supabase.rpc('clinic_get_finance', { ...actor, p_month: /^\d{4}-\d{2}$/.test(text(body.month, 7)) ? `${text(body.month, 7)}-01` : null })
+        : action === 'clinic-inventory'
+          ? await supabase.rpc('clinic_get_inventory', actor)
+          : await supabase.rpc(action === 'clinic-finance-action' ? 'clinic_finance_action' : 'clinic_inventory_action', change);
+      if (rpc.error) {
+        const code = String(rpc.error.code);
+        if (code === '42501') return forbidden();
+        if (code === 'P0001') return jsonResponse({ error: 'التجربة أو الاشتراك غير ساريين.' }, 402);
+        if (code === 'P0002') return jsonResponse({ error: 'العنصر غير موجود في عيادتك.' }, 404);
+        if (code === '23505') return jsonResponse({ error: 'يوجد عنصر بهذا الاسم.' }, 409);
+        if (code === 'CL002') return jsonResponse({ error: 'المبلغ يتجاوز المتبقي على الفاتورة.' }, 409);
+        if (code === 'CL003') return jsonResponse({ error: 'ألغِ دفعات الفاتورة أولاً.' }, 409);
+        if (code === 'CL004') return jsonResponse({ error: 'الكمية المتوفرة غير كافية.' }, 409);
+        if (['22023', '23514', '23502', '22003', '22007', '22008', '22P02'].includes(code)) {
+          return jsonResponse({ error: 'إحدى القيم غير صالحة. راجع الحقول وأعد المحاولة.' }, 400);
+        }
+        return rpcFailure(rpc.error);
+      }
+      return jsonResponse({ ok: true, result: rpc.data ?? null });
+    }
+
     if (body.action === 'send-notice') {
       const { error } = await supabase.rpc('facility_send_notice', {
         p_actor_id: decoded.uid, p_recipient_code: text(body.recipient_code, 40),

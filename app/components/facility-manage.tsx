@@ -27,7 +27,14 @@ const serviceStatusLabels: Record<string, string> = {
   declared: 'مصرَّح بها', pending_authorization: 'بانتظار ترخيص الإدارة', approved: 'مرخَّصة', rejected: 'مرفوضة',
 };
 
-export function FacilityManage({ kind }: { kind: 'clinic' | 'hospital' }) {
+type Section = 'profile' | 'services' | 'visibility' | 'notices' | 'team';
+const sectionTitles: Record<Section, string> = {
+  profile: 'ملف العيادة', services: 'الخدمات', visibility: 'الظهور في الدليل العام',
+  notices: 'إرسال إشعار', team: 'الفريق والصلاحيات',
+};
+
+/** Without `section` the whole form renders as one page; with it, one clinic-shell page. */
+export function FacilityManage({ kind, section }: { kind: 'clinic' | 'hospital'; section?: Section }) {
   const { t, dir } = useFacilityLocale();
   const isClinic = kind === 'clinic';
   const noun = isClinic ? 'العيادة' : 'المستشفى';
@@ -124,15 +131,17 @@ export function FacilityManage({ kind }: { kind: 'clinic' | 'hospital' }) {
     );
   };
 
+  const shows = (name: Section) => !section || section === name;
+
   return (
-    <main dir={dir} className="min-h-screen px-4 py-8 sm:px-6 sm:py-10">
-      <div className="section-shell mx-auto max-w-3xl space-y-5">
-        <FacilityLocaleToggle />
-        <Link href={isClinic ? '/clinic' : '/hospital'} className="font-black text-brand-deep">← {t(`بوابة ${noun}`)}</Link>
-        <h1 className="text-3xl font-black text-brand-deep">{t(`إدارة بيانات ${noun}`)}</h1>
+    <main dir={dir} className={section ? '' : 'min-h-screen px-4 py-8 sm:px-6 sm:py-10'}>
+      <div className={section ? 'space-y-5' : 'section-shell mx-auto max-w-3xl space-y-5'}>
+        {!section && <FacilityLocaleToggle />}
+        {!section && <Link href={isClinic ? '/clinic' : '/hospital'} className="font-black text-brand-deep">← {t(`بوابة ${noun}`)}</Link>}
+        <h1 className="text-3xl font-black text-brand-deep">{t(section ? sectionTitles[section] : `إدارة بيانات ${noun}`)}</h1>
         {loading && <p className="py-10 text-center text-slate-500">{t('جارٍ التحميل…')}</p>}
         {!loading && !user && <SignInPrompt message={t(`سجّل الدخول بحساب ${noun} لإدارة بياناتها.`)} />}
-        {accountCode && <CopyCode code={accountCode} label={t('كود حسابك للتنسيق مع بقية الفئات')} copyLabel={t('نسخ')} copiedLabel={t('تم النسخ')} />}
+        {!section && accountCode && <CopyCode code={accountCode} label={t('كود حسابك للتنسيق مع بقية الفئات')} copyLabel={t('نسخ')} copiedLabel={t('تم النسخ')} />}
         {error && <Notice>{error}</Notice>}
         {message && <Notice kind="success">{message}</Notice>}
 
@@ -148,6 +157,7 @@ export function FacilityManage({ kind }: { kind: 'clinic' | 'hospital' }) {
 
         {approved && form && (
           <>
+            {shows('profile') && (
             <form
               className="space-y-4 rounded-[24px] border border-sky-100 bg-white p-6 shadow-sm"
               onSubmit={(event) => { event.preventDefault(); void run({ action: 'update-profile', data: isClinic ? form : { ...form, ...hospitalExtras } }, t(`حُفظت بيانات ${noun}.`)); }}
@@ -192,7 +202,9 @@ export function FacilityManage({ kind }: { kind: 'clinic' | 'hospital' }) {
                 <button type="submit" className="focus-ring min-h-11 rounded-full bg-brand-dark px-6 font-bold text-white disabled:opacity-60">{t('حفظ')}</button>
               </fieldset>
             </form>
+            )}
 
+            {shows('services') && (
             <form
               className="space-y-4 rounded-[24px] border border-sky-100 bg-white p-6 shadow-sm"
               onSubmit={(event) => { event.preventDefault(); void run({ action: 'set-services', codes }, t('حُدّثت الخدمات.')); }}
@@ -214,6 +226,8 @@ export function FacilityManage({ kind }: { kind: 'clinic' | 'hospital' }) {
                 <button type="submit" className="focus-ring mt-2 min-h-11 rounded-full bg-brand-dark px-6 font-bold text-white disabled:opacity-60 sm:col-span-2">{t('حفظ الخدمات')}</button>
               </fieldset>
             </form>
+            )}
+            {shows('visibility') && (
             <section className="space-y-3 rounded-[24px] border border-sky-100 bg-white p-6 shadow-sm" aria-labelledby="directory-title">
               <h2 id="directory-title" className="text-lg font-black text-brand-deep">{t('الظهور في الدليل العام')}</h2>
               <p className="text-sm leading-7 text-slate-600">
@@ -245,7 +259,8 @@ export function FacilityManage({ kind }: { kind: 'clinic' | 'hospital' }) {
               </div>
               <p className="text-xs text-slate-500">{t('قف داخل المؤسسة عند الضغط على زر الموقع لتكون الإحداثيات دقيقة. الإحداثيات تظهر للعموم عند النشر.')}</p>
             </section>
-            {approved && permissions.includes('notice.send') && (
+            )}
+            {shows('notices') && approved && permissions.includes('notice.send') && (
               <form className="space-y-3 rounded-[24px] border border-sky-100 bg-white p-6 shadow-sm"
                 onSubmit={(event) => { event.preventDefault(); void run({ action: 'send-notice', ...notice }, t('أُرسل الإشعار.')).then(() => setNotice({ recipient_code: '', title: '', message: '' })); }}>
                 <h2 className="text-lg font-black text-brand-deep">{t('إرسال إشعار إلى حساب مسجّل')}</h2>
@@ -259,7 +274,10 @@ export function FacilityManage({ kind }: { kind: 'clinic' | 'hospital' }) {
                 <button disabled={busy} className="focus-ring min-h-11 rounded-full bg-brand-dark px-6 font-bold text-white disabled:opacity-60">{t('إرسال')}</button>
               </form>
             )}
-            {permissions.includes('staff.manage') && user && <FacilityStaffPanel user={user} />}
+            {shows('team') && permissions.includes('staff.manage') && user && <FacilityStaffPanel user={user} />}
+            {((section === 'team' && !permissions.includes('staff.manage')) || (section === 'notices' && !permissions.includes('notice.send'))) && (
+              <Notice kind="info">{t('لا تملك صلاحية هذا القسم.')}</Notice>
+            )}
           </>
         )}
       </div>

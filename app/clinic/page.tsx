@@ -1,5 +1,5 @@
-import { FacilityHome } from '../components/facility-home';
+import { ClinicDashboard } from '../components/clinic-dashboard';
 
 export default function ClinicPage() {
-  return <FacilityHome kind="clinic" />;
+  return <ClinicDashboard />;
 }
