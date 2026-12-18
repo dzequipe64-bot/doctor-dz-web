@@ -49,7 +49,7 @@ const links: { href?: string; icon: HospitalIconName; label: string }[] = [
   { icon: 'calendar', label: 'المواعيد والمناوبات' },
   { icon: 'invoice', label: 'الفواتير' },
   { icon: 'stock', label: 'المخزون والصيدلية' },
-  { icon: 'chart', label: 'التقارير والإحصائيات' },
+  { href: '/hospital/reports', icon: 'chart', label: 'التقارير والإحصائيات' },
   { href: '/hospital/team', icon: 'team', label: 'الموارد البشرية' },
   { href: '/hospital/services', icon: 'services', label: 'الخدمات' },
   { href: '/hospital/visibility', icon: 'visibility', label: 'الظهور في الدليل العام' },

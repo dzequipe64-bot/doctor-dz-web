@@ -473,3 +473,13 @@ test('hospital theatres are service-role only and refuse overlapping surgeries',
   assert.match(read('supabase', 'functions', 'facility-registration', 'index.ts'), /hospital_or_schedule/);
   assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/theatres'/);
 });
+
+test('hospital reports are read-only, manager-only and need no new table', () => {
+  const sql = code(read('supabase', 'migrations', '075_hospital_reports.sql'));
+  assert.doesNotMatch(sql, /create table/);
+  assert.doesNotMatch(sql, /\b(insert into|update public|delete from)\b/);
+  assert.match(sql, /hospital_context\(p_actor_id, true\)/);
+  assert.match(sql, /revoke all on function public\.hospital_report\(text, integer\) from public, anon, authenticated/);
+  assert.match(read('supabase', 'functions', 'facility-registration', 'index.ts'), /hospital_report/);
+  assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/reports'/);
+});

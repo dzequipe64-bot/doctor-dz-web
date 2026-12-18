@@ -361,6 +361,17 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, ...(body.action === 'hospital-or-list' ? { theatre: rpc.data } : {}) });
     }
 
+    if (body.action === 'hospital-report') {
+      // Managers only: the database function checks the role and the hospital approval.
+      const days = [7, 30, 90].includes(Number(body.days)) ? Number(body.days) : 30;
+      const rpc = await supabase.rpc('hospital_report', { p_actor_id: decoded.uid, p_days: days });
+      if (rpc.error) {
+        if (rpc.error.code === '42501') return forbidden();
+        return rpcFailure(rpc.error);
+      }
+      return jsonResponse({ ok: true, report: rpc.data });
+    }
+
     if (['clinic-structure', 'clinic-save-department', 'clinic-save-doctor'].includes(String(body.action))) {
       const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
       // Role, approval and subscription checks live in clinic_context inside the database.

@@ -295,3 +295,16 @@ export type TheatreBoard = {
   theatres: { id: string; name: string; status: 'active' | 'inactive' }[];
   surgeries: Surgery[];
 };
+
+export type HospitalReport = {
+  days: number;
+  beds: { total: number; occupied: number; available: number };
+  wards: { name: string; beds: number; occupied: number }[];
+  admissions: { current: number; admitted: number; discharged: number; avg_stay_days: number };
+  emergency: {
+    cases: number; waiting: number; avg_wait_minutes: number; critical: number;
+    outcomes: { discharged: number; admitted: number; referred: number; left: number };
+  };
+  surgeries: { completed: number; canceled: number; upcoming: number; hours: number };
+  daily: { day: string; admissions: number; emergency: number }[];
+};
