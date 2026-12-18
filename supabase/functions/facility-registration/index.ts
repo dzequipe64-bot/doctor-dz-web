@@ -327,6 +327,40 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, ...(body.action === 'hospital-er-list' ? { emergency: rpc.data } : {}) });
     }
 
+    if (['hospital-or-list', 'hospital-or-save-theatre', 'hospital-or-schedule', 'hospital-or-status'].includes(String(body.action))) {
+      const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
+      // Role and approval checks live in the database functions.
+      const actor = decoded.uid;
+      const start = new Date(text(body.scheduled_start, 40));
+      const rpc = body.action === 'hospital-or-list'
+        ? await supabase.rpc('hospital_or_list', { p_actor_id: actor, p_view: body.view === 'done' ? 'done' : 'upcoming' })
+        : body.action === 'hospital-or-save-theatre'
+          ? await supabase.rpc('hospital_or_save_theatre', { p_actor_id: actor, p_id: uuid(body.id), p_name: text(body.name, 80), p_active: body.active !== false })
+          : body.action === 'hospital-or-schedule'
+            ? await supabase.rpc('hospital_or_schedule', {
+              p_actor_id: actor,
+              p_data: {
+                theatre_id: uuid(body.theatre_id) ?? '', admission_id: uuid(body.admission_id) ?? '', patient_name: text(body.patient_name, 120),
+                procedure_name: text(body.procedure_name, 200), surgeon: text(body.surgeon, 120), anesthetist: text(body.anesthetist, 120),
+                scheduled_start: Number.isNaN(start.getTime()) ? '' : start.toISOString(), duration_minutes: String(Math.trunc(Number(body.duration_minutes) || 0)),
+                note: text(body.note, 1000),
+              },
+            })
+            : await supabase.rpc('hospital_or_set_status', { p_actor_id: actor, p_id: uuid(body.id), p_action: text(body.operation, 10) });
+      if (rpc.error) {
+        const code = rpc.error.code;
+        if (code === '42501') return forbidden();
+        if (code === 'P0002') return jsonResponse({ error: 'العنصر غير موجود في مستشفاك.' }, 404);
+        if (code === '23P01') return jsonResponse({ error: 'قاعة العمليات مشغولة في هذا الوقت. اختر وقتاً أو قاعة أخرى.' }, 409);
+        if (code === '23505') return jsonResponse({ error: 'يوجد عنصر بهذا الاسم.' }, 409);
+        if (['22023', '23514', '22P02', '22007', '22008'].includes(String(code))) {
+          return jsonResponse({ error: 'إحدى القيم المدخلة غير صالحة. تأكد من الموعد والمدة والاسم.' }, 400);
+        }
+        return rpcFailure(rpc.error);
+      }
+      return jsonResponse({ ok: true, ...(body.action === 'hospital-or-list' ? { theatre: rpc.data } : {}) });
+    }
+
     if (['clinic-structure', 'clinic-save-department', 'clinic-save-doctor'].includes(String(body.action))) {
       const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
       // Role, approval and subscription checks live in clinic_context inside the database.

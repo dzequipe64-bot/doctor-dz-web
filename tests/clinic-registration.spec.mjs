@@ -462,3 +462,14 @@ test('hospital emergency queue is service-role only and can turn a case into an 
   assert.match(read('supabase', 'functions', 'facility-registration', 'index.ts'), /hospital_er_admit/);
   assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/emergency'/);
 });
+
+test('hospital theatres are service-role only and refuse overlapping surgeries', () => {
+  const sql = code(read('supabase', 'migrations', '074_hospital_theatres.sql'));
+  assert.match(sql, /alter table public\.hospital_surgeries enable row level security/);
+  assert.match(sql, /revoke all on public\.hospital_theatres, public\.hospital_surgeries from public, anon, authenticated/);
+  assert.match(sql, /pg_advisory_xact_lock/);
+  assert.match(sql, /errcode = '23P01'/);
+  assert.doesNotMatch(sql, /to (anon|authenticated)\s*;/);
+  assert.match(read('supabase', 'functions', 'facility-registration', 'index.ts'), /hospital_or_schedule/);
+  assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/theatres'/);
+});

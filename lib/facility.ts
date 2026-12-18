@@ -272,3 +272,26 @@ export type EmergencyCase = {
 };
 
 export type EmergencyBoard = { waiting: number; in_care: number; items: EmergencyCase[] };
+
+export type Surgery = {
+  id: string;
+  theatre_id: string;
+  theatre_name: string;
+  patient_name: string;
+  procedure_name: string;
+  surgeon: string;
+  anesthetist: string;
+  scheduled_start: string;
+  duration_minutes: number;
+  status: 'scheduled' | 'in_progress' | 'completed' | 'canceled';
+  note: string;
+  started_at: string | null;
+  ended_at: string | null;
+};
+
+export type TheatreBoard = {
+  can_manage: boolean;
+  can_schedule: boolean;
+  theatres: { id: string; name: string; status: 'active' | 'inactive' }[];
+  surgeries: Surgery[];
+};
