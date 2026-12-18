@@ -328,3 +328,16 @@ export type StockBoard = {
   items: StockItem[];
 };
 export type StockMove = { kind: 'in' | 'out' | 'adjust'; delta: number; balance_after: number; reason: string; created_at: string };
+
+export type HospitalInvoice = {
+  id: string; number: number; patient_name: string; total: number; paid: number;
+  status: 'open' | 'paid' | 'canceled'; note: string; created_at: string;
+};
+export type InvoiceBoard = {
+  summary: { open: number; outstanding: number; collected_month: number };
+  items: HospitalInvoice[];
+};
+export type InvoiceDetail = {
+  lines: { description: string; quantity: number; unit_price: number }[];
+  payments: { amount: number; method: string; note: string; created_at: string }[];
+};

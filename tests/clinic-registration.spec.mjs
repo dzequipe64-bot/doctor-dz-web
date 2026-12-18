@@ -507,3 +507,18 @@ test('hospital stock never goes negative, logs every movement and is service-rol
   assert.match(read('supabase', 'functions', 'facility-registration', 'index.ts'), /hospital_stock_move/);
   assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/stock'/);
 });
+
+test('hospital invoices cap payments at the balance, keep lines fixed and restrict billing to finance roles', () => {
+  const sql = code(read('supabase', 'migrations', '078_hospital_invoices.sql'));
+  assert.match(sql, /alter table public\.hospital_invoices enable row level security/);
+  assert.match(sql, /revoke all on public\.hospital_invoices, public\.hospital_invoice_lines, public\.hospital_invoice_payments from public, anon, authenticated/);
+  assert.match(sql, /check \(paid <= total\)/);
+  assert.match(sql, /errcode = 'CL012'/);
+  assert.match(sql, /'accountant', 'medical_secretary'/);
+  assert.match(sql, /for update;/);
+  assert.doesNotMatch(sql, /update public\.hospital_invoice_lines|delete from public\.hospital_invoice_lines/);
+  assert.doesNotMatch(sql, /to (anon|authenticated)\s*;/);
+  assert.match(read('supabase', 'functions', 'facility-registration', 'index.ts'), /hospital_invoice_pay/);
+  assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/invoices'/);
+  assert.match(read('app', 'components', 'hospital-dashboard.tsx'), /href: '\/hospital\/invoices'/);
+});

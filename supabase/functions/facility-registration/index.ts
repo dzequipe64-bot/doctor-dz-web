@@ -439,6 +439,51 @@ Deno.serve(async (request: Request) => {
       });
     }
 
+    if (['hospital-invoice-list', 'hospital-invoice-get', 'hospital-invoice-create', 'hospital-invoice-pay', 'hospital-invoice-cancel'].includes(String(body.action))) {
+      const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
+      const whole = (value: unknown) => (Number.isInteger(Number(value)) && text(value, 12) !== '' ? Number(value) : 0);
+      // Role and approval checks live in hospital_invoice_context inside the database.
+      const actor = decoded.uid;
+      const lines = Array.isArray(body.lines) ? body.lines.slice(0, 51).map((line: Record<string, unknown>) => ({
+        description: text(line?.description, 200), quantity: whole(line?.quantity), unit_price: whole(line?.unit_price),
+      })) : [];
+      const rpc = body.action === 'hospital-invoice-list'
+        ? await supabase.rpc('hospital_invoice_list', {
+          p_actor_id: actor, p_status: ['paid', 'canceled'].includes(text(body.status, 10)) ? text(body.status, 10) : 'open', p_search: text(body.search, 60),
+        })
+        : body.action === 'hospital-invoice-get'
+          ? await supabase.rpc('hospital_invoice_get', { p_actor_id: actor, p_id: uuid(body.id) })
+          : body.action === 'hospital-invoice-create'
+            ? await supabase.rpc('hospital_invoice_create', {
+              p_actor_id: actor,
+              p_data: { patient_name: text(body.patient_name, 120), admission_id: uuid(body.admission_id) ?? '', note: text(body.note, 500), lines },
+            })
+            : body.action === 'hospital-invoice-pay'
+              ? await supabase.rpc('hospital_invoice_pay', {
+                p_actor_id: actor, p_id: uuid(body.id), p_amount: whole(body.amount),
+                p_method: text(body.method, 12), p_note: text(body.note, 300),
+              })
+              : await supabase.rpc('hospital_invoice_cancel', { p_actor_id: actor, p_id: uuid(body.id) });
+      if (rpc.error) {
+        const code = rpc.error.code;
+        if (code === '42501') return forbidden();
+        if (code === 'P0002') return jsonResponse({ error: 'الفاتورة أو ملف الاستشفاء غير موجود.' }, 404);
+        if (code === 'CL012') return jsonResponse({ error: 'المبلغ أكبر من المتبقي على الفاتورة.' }, 409);
+        if (code === 'CL013') return jsonResponse({ error: 'لا يمكن تنفيذ ذلك على هذه الفاتورة: إما أنها مسددة أو ملغاة أو عليها دفعات.' }, 409);
+        if (code === '54000') return jsonResponse({ error: 'تم بلوغ حد إصدار الفواتير. حاول لاحقاً.' }, 429);
+        if (['22023', '23514', '22P02', '22003'].includes(String(code))) {
+          return jsonResponse({ error: 'إحدى القيم المدخلة غير صالحة. تأكد من البنود والكميات والأسعار.' }, 400);
+        }
+        return rpcFailure(rpc.error);
+      }
+      return jsonResponse({
+        ok: true,
+        ...(body.action === 'hospital-invoice-list' ? { invoices: rpc.data } : {}),
+        ...(body.action === 'hospital-invoice-get' ? { detail: rpc.data } : {}),
+        ...(body.action === 'hospital-invoice-pay' ? { balance: rpc.data } : {}),
+      });
+    }
+
     if (['clinic-structure', 'clinic-save-department', 'clinic-save-doctor'].includes(String(body.action))) {
       const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
       // Role, approval and subscription checks live in clinic_context inside the database.

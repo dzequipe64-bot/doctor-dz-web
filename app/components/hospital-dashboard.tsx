@@ -25,13 +25,17 @@ const actions: { href: string; icon: HospitalIconName; label: string; tone: keyo
   { href: '/hospital/profile', icon: 'profile', label: 'الإعدادات', tone: 'rose' },
 ];
 
-// Planned modules, shown honestly as "soon": nothing here pretends to work.
-const planned: { icon: HospitalIconName; title: string; text: string }[] = [
-  { icon: 'emergency', title: 'الاستعجالات', text: 'تسجيل الحالات الواردة وتصنيف درجة الاستعجال وتتبّع كل حالة.' },
-  { icon: 'patients', title: 'الاستشفاء', text: 'دخول المريض وخروجه ومتابعة إقامته وملفه الطبي.' },
-  { icon: 'theatre', title: 'قاعات العمليات', text: 'جدولة العمليات الجراحية وتخصيص الفرق والقاعات.' },
-  { icon: 'calendar', title: 'مناوبات الأطباء', text: 'جدول المناوبات الليلية وأيام العطل لكل مصلحة.' },
-  { icon: 'stock', title: 'الصيدلية الداخلية', text: 'مخزون الأدوية والمستلزمات مع تنبيه النقص والانتهاء.' },
+// Working hospital modules, each opens its own page.
+const modules: { href: string; icon: HospitalIconName; title: string; text: string }[] = [
+  { href: '/hospital/wards', icon: 'departments', title: 'المصالح والأجنحة', text: 'الأجنحة والغرف وإضافة الأسرّة.' },
+  { href: '/hospital/beds', icon: 'bed', title: 'الأسرّة والغرف', text: 'خريطة الأسرّة الشاغرة والمشغولة وتغيير حالتها.' },
+  { href: '/hospital/admissions', icon: 'patients', title: 'المرضى والاستشفاء', text: 'دخول المريض ونقله وخروجه مع ملخص الخروج.' },
+  { href: '/hospital/emergency', icon: 'emergency', title: 'الاستعجالات', text: 'تسجيل الحالات وفرزها وتحويلها إلى استشفاء.' },
+  { href: '/hospital/theatres', icon: 'theatre', title: 'قاعات العمليات', text: 'جدولة العمليات دون تعارض في القاعة.' },
+  { href: '/hospital/shifts', icon: 'calendar', title: 'المواعيد والمناوبات', text: 'جدول مناوبات الطاقم الأسبوعي.' },
+  { href: '/hospital/stock', icon: 'stock', title: 'المخزون والصيدلية', text: 'الأدوية والمستلزمات مع تنبيه النقص والانتهاء.' },
+  { href: '/hospital/invoices', icon: 'invoice', title: 'الفواتير', text: 'إصدار الفواتير وتسجيل الدفعات.' },
+  { href: '/hospital/reports', icon: 'chart', title: 'التقارير والإحصائيات', text: 'الإشغال والاستشفاء والاستعجالات والعمليات.' },
 ];
 
 function Stat({ icon, tone, label, value, href }: { icon: HospitalIconName; tone: keyof typeof tones; label: string; value: number | string | null; href?: string }) {
@@ -178,15 +182,14 @@ export function HospitalDashboard() {
             </Panel>
           </div>
 
-          <Panel title={t('وحدات قادمة للمستشفى')} icon="theatre">
+          <Panel title={t('وحدات المستشفى')} icon="theatre">
             <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {planned.map((item) => (
-                <li key={item.title} className="rounded-2xl border border-dashed border-teal-200 bg-teal-50/50 p-4">
-                  <p className="flex items-center gap-2 font-black text-[#053b37]">
-                    <span className="text-[#0f766e]"><HospitalIcon name={item.icon} /></span>{t(item.title)}
-                    <span className="ms-auto rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500">{t('قريباً')}</span>
-                  </p>
-                  <p className="mt-2 text-sm leading-7 text-slate-600">{t(item.text)}</p>
+              {modules.map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} className="focus-ring block h-full rounded-2xl border border-teal-100 bg-teal-50/50 p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+                    <p className="flex items-center gap-2 font-black text-[#053b37]"><span className="text-[#0f766e]"><HospitalIcon name={item.icon} /></span>{t(item.title)}</p>
+                    <p className="mt-2 text-sm leading-7 text-slate-600">{t(item.text)}</p>
+                  </Link>
                 </li>
               ))}
             </ul>
