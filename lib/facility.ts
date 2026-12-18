@@ -316,3 +316,15 @@ export type Roster = {
   members: { id: string; name: string; role: string }[];
   shifts: RosterShift[];
 };
+
+export type StockItem = {
+  id: string; name: string; category: 'medicine' | 'supply' | 'equipment' | 'other'; unit: string;
+  quantity: number; min_level: number; expiry_date: string | null; location: string; status: 'active' | 'inactive';
+};
+export type StockBoard = {
+  can_manage_items: boolean;
+  can_dispense: boolean;
+  summary: { items: number; low: number; out: number; expiring: number; expired: number };
+  items: StockItem[];
+};
+export type StockMove = { kind: 'in' | 'out' | 'adjust'; delta: number; balance_after: number; reason: string; created_at: string };

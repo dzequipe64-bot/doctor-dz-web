@@ -399,6 +399,46 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, ...(body.action === 'hospital-roster' ? { roster: rpc.data } : {}) });
     }
 
+    if (['hospital-stock-list', 'hospital-stock-save', 'hospital-stock-move', 'hospital-stock-history'].includes(String(body.action))) {
+      const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
+      const day = (value: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(text(value, 10)) ? text(value, 10) : null);
+      const whole = (value: unknown) => (Number.isInteger(Number(value)) && text(value, 10) !== '' ? Number(value) : null);
+      // Role and approval checks live in hospital_stock_context inside the database.
+      const actor = decoded.uid;
+      const rpc = body.action === 'hospital-stock-list'
+        ? await supabase.rpc('hospital_stock_list', { p_actor_id: actor, p_search: text(body.search, 60) })
+        : body.action === 'hospital-stock-save'
+          ? await supabase.rpc('hospital_stock_save_item', {
+            p_actor_id: actor, p_id: uuid(body.id), p_name: text(body.name, 120), p_category: text(body.category, 12) || 'medicine',
+            p_unit: text(body.unit, 30), p_min_level: whole(body.min_level) ?? 0, p_expiry: day(body.expiry_date),
+            p_location: text(body.location, 80), p_active: body.active !== false,
+          })
+          : body.action === 'hospital-stock-move'
+            ? await supabase.rpc('hospital_stock_move', {
+              p_actor_id: actor, p_item_id: uuid(body.item_id), p_kind: text(body.kind, 10), p_quantity: whole(body.quantity),
+              p_reason: text(body.reason, 300), p_expiry: day(body.expiry_date),
+            })
+            : await supabase.rpc('hospital_stock_moves', { p_actor_id: actor, p_item_id: uuid(body.item_id) });
+      if (rpc.error) {
+        const code = rpc.error.code;
+        if (code === '42501') return forbidden();
+        if (code === 'P0002') return jsonResponse({ error: 'الصنف غير موجود أو معطّل.' }, 404);
+        if (code === 'CL011') return jsonResponse({ error: 'الكمية المتوفرة لا تكفي لهذا الصرف.' }, 409);
+        if (code === '23505') return jsonResponse({ error: 'يوجد صنف بهذا الاسم.' }, 409);
+        if (code === '54000') return jsonResponse({ error: 'تم بلوغ الحد الأقصى للأصناف.' }, 429);
+        if (['22023', '23514', '22P02', '22007', '22008'].includes(String(code))) {
+          return jsonResponse({ error: 'إحدى القيم المدخلة غير صالحة. تأكد من الاسم والكمية.' }, 400);
+        }
+        return rpcFailure(rpc.error);
+      }
+      return jsonResponse({
+        ok: true,
+        ...(body.action === 'hospital-stock-list' ? { stock: rpc.data } : {}),
+        ...(body.action === 'hospital-stock-history' ? { moves: rpc.data } : {}),
+        ...(body.action === 'hospital-stock-move' ? { quantity: rpc.data } : {}),
+      });
+    }
+
     if (['clinic-structure', 'clinic-save-department', 'clinic-save-doctor'].includes(String(body.action))) {
       const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
       // Role, approval and subscription checks live in clinic_context inside the database.

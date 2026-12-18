@@ -495,3 +495,15 @@ test('hospital shifts are service-role only, written by managers and limited to 
   assert.match(read('supabase', 'functions', 'facility-registration', 'index.ts'), /hospital_shift_save/);
   assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/shifts'/);
 });
+
+test('hospital stock never goes negative, logs every movement and is service-role only', () => {
+  const sql = code(read('supabase', 'migrations', '077_hospital_stock.sql'));
+  assert.match(sql, /quantity integer not null default 0 check \(quantity >= 0\)/);
+  assert.match(sql, /revoke all on public\.hospital_stock_items, public\.hospital_stock_moves from public, anon, authenticated/);
+  assert.match(sql, /for update;/);
+  assert.match(sql, /errcode = 'CL011'/);
+  assert.match(sql, /insert into public\.hospital_stock_moves/);
+  assert.doesNotMatch(sql, /to (anon|authenticated)\s*;/);
+  assert.match(read('supabase', 'functions', 'facility-registration', 'index.ts'), /hospital_stock_move/);
+  assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/stock'/);
+});
