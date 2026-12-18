@@ -167,7 +167,7 @@ Deno.serve(async (request: Request) => {
     let baseType = ownerAccount ? facilityTypeByRole[decoded.app_role as string] : undefined;
     let ownerId = decoded.uid;
     // Facility staff act on their facility's owner record with the permissions of their role.
-    let permissions: string[] = ['portal.view', 'profile.edit', 'services.edit', 'staff.manage', 'billing.view', 'registration'];
+    let permissions: string[] = ['portal.view', 'profile.edit', 'services.edit', 'staff.manage', 'billing.view', 'registration', 'notice.send'];
     if (ownerAccount) {
       const { data: account, error: accountError } = await supabase
         .from('profiles').select('category, status').eq('user_id', ownerId).maybeSingle();
@@ -287,6 +287,9 @@ Deno.serve(async (request: Request) => {
       const rpc = await calls[String(body.action)]();
       if (rpc.error) {
         const code = String(rpc.error.code);
+        if (code === '42501' && String(body.action).includes('consultation')) {
+          return jsonResponse({ error: 'الاستشارات والوصفات متاحة للأطباء والمدير التقني فقط. حساب مالك العيادة لا يطّلع على السجلات الطبية حفاظاً على سرية المرضى.' }, 403);
+        }
         if (code === '42501') return forbidden();
         if (code === 'P0001') return jsonResponse({ error: 'التجربة أو الاشتراك غير ساريين.' }, 402);
         if (code === 'P0002') return jsonResponse({ error: 'العنصر غير موجود في عيادتك.' }, 404);

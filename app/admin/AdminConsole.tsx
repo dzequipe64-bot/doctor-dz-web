@@ -545,6 +545,12 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
 
               <div className="admin-main">
                 {error && <Notice>{error}</Notice>}
+                {error.includes('تسجيل دخول حديثاً') && (
+                  <p className="admin-gate-copy">
+                    عمليات الإدارة الحساسة تتطلب دخولاً حديثاً (آخر ساعة) بالرمز. لن يُغلق حسابك تلقائياً: اضغط الزر عند الاستعداد لإعادة الدخول.{' '}
+                    <button type="button" className="admin-primary" onClick={() => void logout()}>إعادة تسجيل الدخول</button>
+                  </p>
+                )}
                 {success && <Notice kind="success">{success}</Notice>}
                 {busy && !dashboard && <div className="admin-loading"><LoadingMark /> جارٍ تحميل البيانات…</div>}
 

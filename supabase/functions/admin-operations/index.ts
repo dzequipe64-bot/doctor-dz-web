@@ -79,7 +79,7 @@ async function requireAdmin(context: Context) {
   const totpAuthenticated = firebaseIdentity?.sign_in_second_factor === 'totp';
   const now = Math.floor(Date.now() / 1000);
   const recentlyAuthenticated = Number.isInteger(decoded.auth_time) &&
-    decoded.auth_time <= now + 30 && now - decoded.auth_time <= 600;
+    decoded.auth_time <= now + 30 && now - decoded.auth_time <= 3600;
   if (decoded.admin !== true || !totpAuthenticated || !recentlyAuthenticated) {
     throw new Response('تتطلب هذه العملية حساب إدارة مخولاً وتسجيل دخول حديثاً باستخدام رمز TOTP.', { status: 403 });
   }

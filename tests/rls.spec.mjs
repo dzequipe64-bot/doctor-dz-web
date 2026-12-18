@@ -497,7 +497,7 @@ test('privileged admin requests require trusted claims, TOTP, and recent auth wi
   assert.match(adminFunction, /verifyIdToken\(token, true\)/);
   assert.match(adminFunction, /decoded\.admin !== true/);
   assert.match(adminFunction, /sign_in_second_factor === 'totp'/);
-  assert.match(adminFunction, /auth_time[\s\S]*?<= 600/);
+  assert.match(adminFunction, /auth_time[\s\S]*?<= 3600/);
   assert.match(adminFunction, /firebaseUser\.customClaims\?\.admin !== true/);
   assert.match(adminFunction, /if \(profile && profile\.status !== 'ready'\)/);
   assert.match(adminFunction, /decoded\.admin !== true && !hasProfileClaims/);

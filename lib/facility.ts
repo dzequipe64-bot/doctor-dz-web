@@ -104,8 +104,16 @@ export async function facilityRequest<T extends Record<string, unknown>>(
   user: User,
   payload: Record<string, unknown> | FormData,
 ): Promise<T> {
-  const { data, error } = await invokeFirebaseFunction(user, 'facility-registration', { body: payload });
-  if (error) throw new Error(await errorDetail(error));
+  let { data, error } = await invokeFirebaseFunction(user, 'facility-registration', { body: payload });
+  // A dropped connection or a stale token is retried once before the user sees an error.
+  if (error && error.name === 'FunctionsFetchError') {
+    await user.getIdToken(true).catch(() => undefined);
+    ({ data, error } = await invokeFirebaseFunction(user, 'facility-registration', { body: payload }));
+  }
+  if (error) {
+    if (error.name === 'FunctionsFetchError') throw new Error('تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة.');
+    throw new Error(await errorDetail(error));
+  }
   if (data?.error) throw new Error(String(data.error));
   return data as T;
 }

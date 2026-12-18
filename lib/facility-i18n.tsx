@@ -8,6 +8,21 @@ const changeEvent = 'facility-locale-change';
 
 // Arabic source text -> French. Anything missing falls back to the Arabic text.
 const fr: Record<string, string> = {
+  'مزايا اشتراك العيادة': 'Avantages de l’abonnement clinique',
+  'ملفات المرضى وسجل الزيارات في مكان واحد.': 'Dossiers patients et historique des visites au même endroit.',
+  'مواعيد الأطباء مع احترام ساعات العمل ومنع التعارض.': 'Rendez-vous des médecins, avec respect des horaires et sans chevauchement.',
+  'استشارات ووصفات طبية قابلة للطباعة.': 'Consultations et ordonnances imprimables.',
+  'طلب تحاليل وأشعة من المخابر ومراكز الأشعة بعد موافقة المريض.': 'Demandes d’analyses et de radiologie aux laboratoires et centres, après accord du patient.',
+  'فواتير ومدفوعات وتحصيل جزئي ومتابعة الديون.': 'Factures, paiements, encaissement partiel et suivi des créances.',
+  'مخزون المعدات والمستلزمات مع تنبيه النقص والانتهاء.': 'Stock de matériel et consommables avec alertes de rupture et de péremption.',
+  'تقارير وإحصائيات عن النشاط والإيرادات.': 'Rapports et statistiques sur l’activité et les recettes.',
+  'فريق عمل بأدوار وصلاحيات: أطباء، ممرضون، سكرتارية، محاسبون.': 'Équipe avec rôles et droits : médecins, infirmiers, secrétaires, comptables.',
+  'أقسام طبية وملف لكل طبيب وجدول عمله.': 'Départements médicaux, fiche et planning de chaque médecin.',
+  'صفحة عامة للعيادة في الدليل مع طلبات المواعيد من المرضى.': 'Page publique de la clinique dans l’annuaire avec demandes de rendez-vous.',
+  'إشعارات للمرضى المرتبطين بالعيادة عند حجز موعدهم أو تغييره.': 'Notifications aux patients liés lors de la prise ou du changement de rendez-vous.',
+  'تجربة مجانية لمدة شهر قبل أي دفع.': 'Essai gratuit d’un mois avant tout paiement.',
+  'تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة.': 'Connexion au serveur impossible. Vérifiez Internet et réessayez.',
+  'الاستشارات والوصفات متاحة للأطباء والمدير التقني فقط. حساب مالك العيادة لا يطّلع على السجلات الطبية حفاظاً على سرية المرضى.': 'Consultations et ordonnances : réservées aux médecins et au directeur technique. Le compte propriétaire n’accède pas aux dossiers médicaux, pour protéger la confidentialité.',
   'صفحة العيادة وطلب موعد': 'Page de la clinique et rendez-vous',
   'هذه العيادة غير منشورة حالياً.': 'Cette clinique n’est pas publiée actuellement.',
   'الأقسام': 'Services hospitaliers',
