@@ -483,3 +483,15 @@ test('hospital reports are read-only, manager-only and need no new table', () =>
   assert.match(read('supabase', 'functions', 'facility-registration', 'index.ts'), /hospital_report/);
   assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/reports'/);
 });
+
+test('hospital shifts are service-role only, written by managers and limited to active members of the hospital', () => {
+  const sql = code(read('supabase', 'migrations', '076_hospital_shifts.sql'));
+  assert.match(sql, /alter table public\.hospital_shifts enable row level security/);
+  assert.match(sql, /revoke all on public\.hospital_shifts from public, anon, authenticated/);
+  assert.match(sql, /unique \(member_id, shift_date, kind\)/);
+  assert.match(sql, /hospital_context\(p_actor_id, true\)->>'facility_id'\)::uuid;\s*new_id/);
+  assert.match(sql, /status = 'active'/);
+  assert.doesNotMatch(sql, /to (anon|authenticated)\s*;/);
+  assert.match(read('supabase', 'functions', 'facility-registration', 'index.ts'), /hospital_shift_save/);
+  assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/shifts'/);
+});

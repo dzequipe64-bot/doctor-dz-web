@@ -308,3 +308,11 @@ export type HospitalReport = {
   surgeries: { completed: number; canceled: number; upcoming: number; hours: number };
   daily: { day: string; admissions: number; emergency: number }[];
 };
+
+export type RosterShift = { id: string; member_id: string; name: string; role: string; date: string; kind: 'morning' | 'evening' | 'night' | 'oncall'; place: string; note: string };
+export type Roster = {
+  can_manage: boolean;
+  my_member_id: string | null;
+  members: { id: string; name: string; role: string }[];
+  shifts: RosterShift[];
+};

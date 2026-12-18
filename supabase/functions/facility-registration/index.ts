@@ -372,6 +372,33 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, report: rpc.data });
     }
 
+    if (['hospital-roster', 'hospital-shift-save', 'hospital-shift-delete'].includes(String(body.action))) {
+      const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
+      const day = (value: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(text(value, 10)) ? text(value, 10) : null);
+      // Role and approval checks live in the database functions: managers write, any hospital staff reads.
+      const actor = decoded.uid;
+      const rpc = body.action === 'hospital-roster'
+        ? await supabase.rpc('hospital_roster', { p_actor_id: actor, p_from: day(body.from), p_days: Number(body.days) || 7 })
+        : body.action === 'hospital-shift-save'
+          ? await supabase.rpc('hospital_shift_save', {
+            p_actor_id: actor, p_member_id: uuid(body.member_id), p_date: day(body.date), p_kind: text(body.kind, 10),
+            p_place: text(body.place, 80), p_note: text(body.note, 300),
+          })
+          : await supabase.rpc('hospital_shift_delete', { p_actor_id: actor, p_id: uuid(body.id) });
+      if (rpc.error) {
+        const code = rpc.error.code;
+        if (code === '42501') return forbidden();
+        if (code === 'P0002') return jsonResponse({ error: 'العنصر غير موجود في مستشفاك.' }, 404);
+        if (code === '23505') return jsonResponse({ error: 'هذه المناوبة مسجلة لهذا الموظف في هذا اليوم.' }, 409);
+        if (code === '54000') return jsonResponse({ error: 'تم بلوغ حد التسجيل. حاول لاحقاً.' }, 429);
+        if (['22023', '23514', '22P02', '22007', '22008'].includes(String(code))) {
+          return jsonResponse({ error: 'إحدى القيم المدخلة غير صالحة. تأكد من التاريخ ونوع المناوبة.' }, 400);
+        }
+        return rpcFailure(rpc.error);
+      }
+      return jsonResponse({ ok: true, ...(body.action === 'hospital-roster' ? { roster: rpc.data } : {}) });
+    }
+
     if (['clinic-structure', 'clinic-save-department', 'clinic-save-doctor'].includes(String(body.action))) {
       const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
       // Role, approval and subscription checks live in clinic_context inside the database.

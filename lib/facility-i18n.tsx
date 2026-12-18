@@ -8,6 +8,22 @@ const changeEvent = 'facility-locale-change';
 
 // Arabic source text -> French. Anything missing falls back to the Arabic text.
 const fr: Record<string, string> = {
+  'صباحية': 'Matin',
+  'مسائية': 'Après-midi',
+  'ليلية': 'Nuit',
+  'مناوبة 24 ساعة': 'Garde 24 h',
+  'الأسبوع السابق': 'Semaine précédente',
+  'الأسبوع التالي': 'Semaine suivante',
+  'إضافة مناوبة': 'Ajouter une garde',
+  'الموظف': 'Employé',
+  'اختر الموظف': 'Choisir l\'employé',
+  'اليوم': 'Jour',
+  'نوع المناوبة': 'Type de garde',
+  'المكان أو المصلحة': 'Lieu ou service',
+  'لا يوجد موظفون فعّالون. ادعُ الطاقم من صفحة «الفريق».': 'Aucun employé actif. Invitez l\'équipe depuis la page « Équipe ».',
+  'لا توجد مناوبات.': 'Aucune garde.',
+  'أُضيفت المناوبة.': 'Garde ajoutée.',
+  'حُذفت المناوبة.': 'Garde supprimée.',
   'الأسرّة': 'Lits',
   'نسبة الإشغال': 'Taux d\'occupation',
   'لا توجد أجنحة بأسرّة بعد.': 'Aucun pavillon avec des lits pour le moment.',
