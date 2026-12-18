@@ -7,6 +7,7 @@ import type { User } from 'firebase/auth';
 import { Notice, Phase2Header, SignInPrompt } from '@/app/phase2-ui';
 import { CopyCode } from '@/app/components/copy-code';
 import { MyClinics } from '@/app/components/my-clinics';
+import { MyDoctors } from '@/app/components/my-doctors';
 import { getFirebaseApp } from '@/lib/firebase';
 import { requireSupabaseClient } from '@/lib/supabase';
 
@@ -105,6 +106,7 @@ export default function AccountPage() {
             )}
 
             {account.category === 'patient' && <MyClinics />}
+            {account.category === 'patient' && <MyDoctors />}
 
             <section className="rounded-[24px] border border-sky-100 bg-white p-6 shadow-sm" aria-labelledby="notices-title">
               <h2 id="notices-title" className="text-lg font-black text-brand-deep">الإشعارات الواردة</h2>

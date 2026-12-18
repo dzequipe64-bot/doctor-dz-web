@@ -30,6 +30,7 @@ type PatientRow = { id: string; file_number: number; full_name: string; phone: s
 type PatientFile = {
   id: string; file_number: number; full_name: string; birth_date: string | null; sex: string; phone: string; email: string;
   address: string; allergies: string; chronic_conditions: string; medical_history: string; notes: string;
+  link_status: 'none' | 'pending' | 'active' | 'declined' | 'revoked';
   visits: { id: string; starts_at: string; status: string; reason: string }[];
 };
 const emptyForm = { full_name: '', birth_date: '', sex: '', phone: '', email: '', address: '', allergies: '', chronic_conditions: '', medical_history: '', notes: '' };
@@ -76,6 +77,7 @@ export function DoctorOwnPatients() {
   const [opened, setOpened] = useState<PatientFile | null>(null);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [code, setCode] = useState('');
 
   const load = useCallback(async (term: string) => {
     const result = await call<{ total: number; patients: PatientRow[] }>('get_my_own_patients', { p_search: term });
@@ -87,6 +89,14 @@ export function DoctorOwnPatients() {
   const open = async (id: string) => {
     const file = await call<PatientFile>('get_my_own_patient', { p_id: id });
     if (file) { setOpened(file); setEditing(null); }
+  };
+
+  const link = async (action: 'request' | 'remove') => {
+    if (!opened) return;
+    if (action === 'remove' && !window.confirm(pick('إلغاء الربط بحساب المريض؟', 'Supprimer le lien avec le compte du patient ?', 'Remove the link with the patient account?'))) return;
+    const result = await call<{ status: string }>('my_own_patient_link', { p_patient_id: opened.id, p_action: action, p_code: code },
+      action === 'request' ? pick('أُرسل طلب الربط إلى المريض.', 'Demande envoyée au patient.', 'Request sent to the patient.') : pick('أُلغي الربط.', 'Lien supprimé.', 'Link removed.'));
+    if (result) { setCode(''); await open(opened.id); }
   };
 
   const startEdit = (file: PatientFile | null) => {
@@ -174,6 +184,21 @@ export function DoctorOwnPatients() {
               </div>
             ))}
           </dl>
+          <div className="rounded-2xl border border-sky-100 bg-sky-50/60 p-4 text-sm">
+            <p className="font-black text-brand-deep">{pick('ربط بحساب المريض', 'Lien avec le compte du patient', 'Patient account link')}</p>
+            {opened.link_status === 'active' && <p className="mt-1 text-emerald-700">{pick('مرتبط: تصل المريض إشعارات مواعيده.', 'Lié : le patient reçoit les notifications de ses rendez-vous.', 'Linked: the patient receives appointment notifications.')}</p>}
+            {opened.link_status === 'pending' && <p className="mt-1 text-amber-700">{pick('بانتظار موافقة المريض.', 'En attente de l’accord du patient.', 'Waiting for the patient to accept.')}</p>}
+            {(opened.link_status === 'declined' || opened.link_status === 'revoked') && <p className="mt-1 text-rose-700">{pick('رفض المريض الربط أو سحبه.', 'Le patient a refusé ou retiré le lien.', 'The patient declined or withdrew the link.')}</p>}
+            {(opened.link_status === 'active' || opened.link_status === 'pending') ? (
+              <button type="button" disabled={busy} onClick={() => void link('remove')} className={`${secondary} mt-3`}>{pick('إلغاء الربط', 'Supprimer le lien', 'Remove link')}</button>
+            ) : (
+              <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); void link('request'); }}>
+                <input dir="ltr" required value={code} onChange={(e) => setCode(e.target.value)} placeholder="DZ-XXXXXXXXXXXX" className={`${field} mt-0 w-auto flex-1`} aria-label={pick('كود حساب المريض', 'Code du compte patient', 'Patient account code')} />
+                <button disabled={busy} className={primary}>{pick('طلب الربط', 'Demander le lien', 'Request link')}</button>
+              </form>
+            )}
+            <p className="mt-2 text-xs leading-6 text-slate-500">{pick('لا يرى المريض إلا أوقات مواعيده، ولا يصله ملفك ولا ملاحظاتك.', 'Le patient ne voit que les horaires ; ni le dossier ni vos notes.', 'The patient only sees appointment times, never the file or your notes.')}</p>
+          </div>
           <h4 className="font-black text-brand-deep">{pick('آخر المواعيد', 'Derniers rendez-vous', 'Recent appointments')}</h4>
           {opened.visits.length === 0
             ? <p className="text-sm text-slate-500">{pick('لا توجد مواعيد بعد.', 'Aucun rendez-vous.', 'No appointments yet.')}</p>

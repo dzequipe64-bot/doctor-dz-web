@@ -413,3 +413,14 @@ test('a doctor keeps private patient files and own appointments that no other ac
   assert.match(page, /tab === 'mypatients' && <DoctorOwnPatients \/>/);
   assert.match(page, /tab === 'myappointments' && <DoctorOwnAppointments \/>/);
 });
+
+test('linking a doctor file to a patient account needs the patient to accept and shows no medical data', () => {
+  const sql = code(read('supabase', 'migrations', '070_doctor_patient_link.sql'));
+  assert.match(sql, /\^DZ-\[A-F0-9\]\{12\}\$/);
+  assert.match(sql, /link_status in \('pending', 'active'\)/);
+  assert.match(sql, /errcode = 'CL005'/);
+  // The patient view lists times and status only.
+  const view = sql.slice(sql.indexOf('function public.get_my_doctor_links'), sql.indexOf('function public.respond_my_doctor_link'));
+  assert.doesNotMatch(view, /reason|allergies|medical_history|notes/);
+  assert.match(sql, /o\.link_account_id = auth\.jwt\(\) ->> 'sub'/);
+});
