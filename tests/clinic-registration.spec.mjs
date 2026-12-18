@@ -388,7 +388,7 @@ test('hospital portal has its own shell, shows planned modules as non-clickable 
   assert.match(read('app', 'hospital', 'layout.tsx'), /HospitalShell/);
   assert.match(shell, /pathname === '\/hospital\/register'/);
   // Planned entries carry no href, so they cannot be opened.
-  assert.match(shell, /\{ icon: 'emergency', label: 'الاستعجالات' \}/);
+  assert.match(shell, /\{ href: '\/hospital\/emergency', icon: 'emergency', label: 'الاستعجالات' \}/);
   assert.match(dashboard, /verification_status === 'APPROVED'/);
   assert.match(dashboard, /<FacilityHome kind="hospital" \/>/);
   for (const section of ['team', 'services', 'visibility', 'notices', 'profile']) {
@@ -450,4 +450,15 @@ test('hospital admissions are service-role only, drive bed status and block manu
   assert.doesNotMatch(sql, /to (anon|authenticated)\s*;/);
   assert.match(read('supabase', 'functions', 'facility-registration', 'index.ts'), /hospital_discharge_admission/);
   assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/admissions'/);
+});
+
+test('hospital emergency queue is service-role only and can turn a case into an admission', () => {
+  const sql = code(read('supabase', 'migrations', '073_hospital_emergency.sql'));
+  assert.match(sql, /alter table public\.hospital_emergency_cases enable row level security/);
+  assert.match(sql, /revoke all on public\.hospital_emergency_cases from public, anon, authenticated/);
+  assert.match(sql, /triage_level between 1 and 5/);
+  assert.match(sql, /public\.hospital_admit\(/);
+  assert.doesNotMatch(sql, /to (anon|authenticated)\s*;/);
+  assert.match(read('supabase', 'functions', 'facility-registration', 'index.ts'), /hospital_er_admit/);
+  assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/emergency'/);
 });

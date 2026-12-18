@@ -253,3 +253,22 @@ export type HospitalAdmission = {
 };
 
 export type HospitalAdmissions = { can_admit: boolean; items: HospitalAdmission[] };
+
+export type EmergencyCase = {
+  id: string;
+  patient_name: string;
+  age_years: number | null;
+  sex: string;
+  phone: string;
+  complaint: string;
+  triage_level: number;
+  status: 'waiting' | 'in_care' | 'closed';
+  assigned_doctor: string;
+  outcome: string;
+  note: string;
+  arrived_at: string;
+  started_at: string | null;
+  closed_at: string | null;
+};
+
+export type EmergencyBoard = { waiting: number; in_care: number; items: EmergencyCase[] };

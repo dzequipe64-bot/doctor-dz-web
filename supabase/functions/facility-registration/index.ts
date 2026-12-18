@@ -291,6 +291,42 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, ...(body.action === 'hospital-admissions' ? { admissions: rpc.data } : {}) });
     }
 
+    if (['hospital-er-list', 'hospital-er-register', 'hospital-er-update', 'hospital-er-admit'].includes(String(body.action))) {
+      const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
+      // Role and approval checks live in hospital_er_context inside the database.
+      const actor = decoded.uid;
+      const level = Number(body.triage_level ?? body.level);
+      const rpc = body.action === 'hospital-er-list'
+        ? await supabase.rpc('hospital_er_list', { p_actor_id: actor, p_view: body.view === 'closed' ? 'closed' : 'active' })
+        : body.action === 'hospital-er-register'
+          ? await supabase.rpc('hospital_er_register', {
+            p_actor_id: actor,
+            p_data: {
+              patient_name: text(body.patient_name, 120), age_years: Number.isInteger(Number(body.age_years)) && text(body.age_years, 4) !== '' ? String(Number(body.age_years)) : '',
+              sex: ['male', 'female'].includes(text(body.sex, 10)) ? text(body.sex, 10) : '', phone: text(body.phone, 32),
+              complaint: text(body.complaint, 500), triage_level: Number.isInteger(level) ? String(level) : '3',
+            },
+          })
+          : body.action === 'hospital-er-update'
+            ? await supabase.rpc('hospital_er_update', {
+              p_actor_id: actor, p_id: uuid(body.id), p_action: text(body.operation, 10), p_level: Number.isInteger(level) ? level : null,
+              p_text: text(body.value, 120), p_note: text(body.note, 1000),
+            })
+            : await supabase.rpc('hospital_er_admit', { p_actor_id: actor, p_id: uuid(body.id), p_bed_id: uuid(body.bed_id) });
+      if (rpc.error) {
+        const code = rpc.error.code;
+        if (code === '42501') return forbidden();
+        if (code === 'P0002') return jsonResponse({ error: 'الحالة غير موجودة أو أُغلقت.' }, 404);
+        if (code === 'CL008') return jsonResponse({ error: 'السرير غير شاغر. اختر سريراً شاغراً في جناح مفعّل.' }, 409);
+        if (code === '54000') return jsonResponse({ error: 'تم بلوغ حد التسجيل. حاول لاحقاً.' }, 429);
+        if (['22023', '23514', '22P02', '22007', '22008'].includes(String(code))) {
+          return jsonResponse({ error: 'إحدى القيم المدخلة غير صالحة. تأكد من الاسم والعمر ودرجة الفرز.' }, 400);
+        }
+        return rpcFailure(rpc.error);
+      }
+      return jsonResponse({ ok: true, ...(body.action === 'hospital-er-list' ? { emergency: rpc.data } : {}) });
+    }
+
     if (['clinic-structure', 'clinic-save-department', 'clinic-save-doctor'].includes(String(body.action))) {
       const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
       // Role, approval and subscription checks live in clinic_context inside the database.
