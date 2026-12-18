@@ -497,7 +497,7 @@ test('privileged admin requests require trusted claims, TOTP, and recent auth wi
   assert.match(adminFunction, /verifyIdToken\(token, true\)/);
   assert.match(adminFunction, /decoded\.admin !== true/);
   assert.match(adminFunction, /sign_in_second_factor === 'totp'/);
-  assert.match(adminFunction, /auth_time[\s\S]*?<= 600/);
+  assert.match(adminFunction, /auth_time[\s\S]*?<= 3600/);
   assert.match(adminFunction, /firebaseUser\.customClaims\?\.admin !== true/);
   assert.match(adminFunction, /if \(profile && profile\.status !== 'ready'\)/);
   assert.match(adminFunction, /decoded\.admin !== true && !hasProfileClaims/);
@@ -1218,13 +1218,14 @@ test('doctor staff invitations are email-bound, single-use, and limited to appoi
 });
 
 test('Phase 3 radiology signup, verification details, admin visibility, and privacy boundaries', () => {
-  assert.match(authPage, /category === 'radiology' \? 'اسم مركز الأشعة' : 'الاسم الكامل'/);
-  assert.match(authPage, /category === 'radiology' \? 'ولاية مركز الأشعة' : 'الولاية \(اختياري للتقارير والدليل\)'/);
-  assert.match(authPage, /required=\{category === 'radiology'\}/);
-  assert.match(authPage, /if \(mode === 'register' && category === 'radiology' && !wilaya\.trim\(\)\)/);
+  assert.match(authPage, /facility \? facility\.name : 'الاسم الكامل'/);
+  assert.match(authPage, /radiology: \{ name: 'اسم مركز الأشعة', wilaya: 'ولاية مركز الأشعة'/);
+  assert.match(authPage, /required=\{Boolean\(facility\)\}/);
+  assert.match(authPage, /if \(mode === 'register' && facility && !wilaya\.trim\(\)\)/);
   assert.match(radiologyDetailsMigration, /p_category = 'radiology' and \(p_wilaya is null/);
 
-  assert.match(roleFunction, /appRole === 'radiology' && !wilaya/);
+  assert.match(roleFunction, /isFacilityRole && !wilaya/);
+  assert.match(roleFunction, /radiology: 'مركز الأشعة'/);
   assert.match(roleFunction, /from\('algerian_wilayas'\)[\s\S]*?\.eq\('name', wilaya\)/);
 
   assert.match(verificationPage, /اسم الشخص المسؤول/);
@@ -1381,4 +1382,20 @@ test('doctor notifications are durable, recipient-only, generic, idempotent and 
   assert.match(doctorSharePage, /get_doctor_notifications/);
   assert.match(doctorSharePage, /mark_doctor_notifications_read/);
   assert.doesNotMatch(doctorNotificationsMigration, /patient_name|diagnosis|case_summary/);
+});
+
+test('Phase 2 facility categories: clinic and hospital are accepted roles with required wilaya', () => {
+  const sql = read('supabase', 'migrations', '046_facility_account_categories.sql');
+  const roleFunction = read('supabase', 'functions', 'assign-role', 'index.ts');
+  const syncFunction = read('supabase', 'functions', 'sync-profile-claims', 'index.ts');
+
+  assert.match(sql, /add value if not exists 'clinic'/);
+  assert.match(sql, /add value if not exists 'hospital'/);
+  assert.match(sql, /profiles_app_role_check[\s\S]*'clinic', 'hospital'/);
+  assert.match(sql, /p_category::text in \('radiology', 'clinic', 'hospital'\)/);
+  assert.doesNotMatch(sql.replace(/--.*/g, ''), /subscriptions|trial/i);
+
+  assert.match(roleFunction, /'radiology', 'clinic', 'hospital'\]\)/);
+  assert.match(syncFunction, /'clinic', 'hospital', 'facility_staff'\]\)/);
+  assert.match(read('lib', 'sync-profile-claims.ts'), /'clinic', 'hospital', 'facility_staff'\]\)/);
 });

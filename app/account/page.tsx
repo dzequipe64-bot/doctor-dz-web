@@ -5,18 +5,25 @@ import { useEffect, useState } from 'react';
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import type { User } from 'firebase/auth';
 import { Notice, Phase2Header, SignInPrompt } from '@/app/phase2-ui';
+import { CopyCode } from '@/app/components/copy-code';
+import { MyClinics } from '@/app/components/my-clinics';
+import { MyDoctors } from '@/app/components/my-doctors';
 import { getFirebaseApp } from '@/lib/firebase';
 import { requireSupabaseClient } from '@/lib/supabase';
 
+type AccountNotice = { id: string; sender: string; title: string; message: string; created_at: string; read: boolean };
 type Account = {
   full_name: string;
-  category: 'patient' | 'doctor' | 'lab' | 'pharmacy' | 'radiology' | 'doctor_staff' | 'radiology_staff';
+  patient_code: string | null;
+  professional_code: string | null;
+  category: 'patient' | 'doctor' | 'lab' | 'pharmacy' | 'radiology' | 'doctor_staff' | 'radiology_staff' | 'clinic' | 'hospital';
 };
 
 export default function AccountPage() {
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(true);
   const [account, setAccount] = useState<Account | null>(null);
+  const [notices, setNotices] = useState<AccountNotice[]>([]);
   const [requestedAt, setRequestedAt] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [understood, setUnderstood] = useState(false);
@@ -43,10 +50,16 @@ export default function AccountPage() {
       if (nextUser) {
         try {
           const { data, error: profileError } = await requireSupabaseClient()
-            .from('profiles').select('full_name, category').eq('user_id', nextUser.uid).maybeSingle();
+            .from('profiles').select('full_name, category, patient_code, professional_code').eq('user_id', nextUser.uid).maybeSingle();
           if (profileError || !data) throw new Error('تعذر تحميل ملف الحساب.');
           await loadRequest();
           setAccount(data as Account);
+          const noticeResult = await requireSupabaseClient().rpc('get_my_account_notices');
+          if (!noticeResult.error) {
+            const payload = noticeResult.data as { unread: number; items: AccountNotice[] };
+            setNotices(payload.items);
+            if (payload.unread > 0) void requireSupabaseClient().rpc('mark_my_account_notices_read');
+          }
         } catch (caught) {
           setError(caught instanceof Error ? caught.message : 'تعذر تحميل ملف الحساب.');
         }
@@ -86,6 +99,28 @@ export default function AccountPage() {
               <p className="mt-3 text-sm text-slate-600">
                 <Link href="/privacy" className="font-bold text-brand-dark underline">سياسة الخصوصية</Link>
               </p>
+            </section>
+
+            {(account.patient_code ?? account.professional_code) && (
+              <CopyCode code={(account.patient_code ?? account.professional_code)!} label="كود حسابك (شاركه عند التنسيق مع مؤسسة أو طبيب)" />
+            )}
+
+            {account.category === 'patient' && <MyClinics />}
+            {account.category === 'patient' && <MyDoctors />}
+
+            <section className="rounded-[24px] border border-sky-100 bg-white p-6 shadow-sm" aria-labelledby="notices-title">
+              <h2 id="notices-title" className="text-lg font-black text-brand-deep">الإشعارات الواردة</h2>
+              {notices.length === 0 ? <p className="mt-2 text-sm text-slate-500">لا توجد إشعارات.</p> : (
+                <ul className="mt-3 space-y-3">
+                  {notices.map((item) => (
+                    <li key={item.id} className={`rounded-2xl border px-4 py-3 text-sm ${item.read ? 'border-slate-100' : 'border-sky-200 bg-sky-50'}`}>
+                      <p className="font-black text-slate-800">{item.title}</p>
+                      <p className="mt-1 leading-7 text-slate-600">{item.message}</p>
+                      <p className="mt-1 text-xs text-slate-400">من {item.sender} · {new Date(item.created_at).toLocaleDateString('ar-DZ-u-nu-latn')}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
 
             <section className="rounded-[24px] border border-rose-200 bg-white p-6 shadow-sm">

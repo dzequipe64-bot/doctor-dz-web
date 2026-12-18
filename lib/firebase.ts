@@ -46,7 +46,10 @@ export function getFirebaseApp() {
 
 export function getFirebaseAuth() {
   const app = getFirebaseApp();
-  return app ? getAuth(app) : null;
+  const auth = app ? getAuth(app) : null;
+  // The session stays until the user presses sign out.
+  if (auth) void setPersistence(auth, browserLocalPersistence).catch(() => undefined);
+  return auth;
 }
 
 export async function registerWithEmail(email: string, password: string) {

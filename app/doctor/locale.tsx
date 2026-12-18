@@ -11,6 +11,8 @@ const translations: Record<string, [string, string, string]> = {
   'Navigation': ['التنقل', 'Navigation', 'Navigation'],
   'Tableau de bord': ['لوحة التحكم', 'Tableau de bord', 'Dashboard'],
   'Rendez-vous': ['المواعيد', 'Rendez-vous', 'Appointments'],
+  'Mes rendez-vous': ['مواعيدي الخاصة', 'Mes rendez-vous', 'My appointments'],
+  'Mes patients': ['مرضاي', 'Mes patients', 'My patients'],
   'Dossier patient': ['ملف المريض', 'Dossier patient', 'Patient record'],
   'Ordonnance': ['وصفة طبية', 'Ordonnance', 'Prescription'],
   'Analyses': ['التحاليل', 'Analyses', 'Lab results'],

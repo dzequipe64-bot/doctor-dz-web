@@ -7,7 +7,7 @@ declare const Deno: {
   serve(handler: (request: Request) => Response | Promise<Response>): void;
 };
 
-const allowedRoles = new Set(['patient', 'doctor', 'lab', 'pharmacy', 'doctor_staff', 'radiology', 'radiology_staff']);
+const allowedRoles = new Set(['patient', 'doctor', 'lab', 'pharmacy', 'doctor_staff', 'radiology', 'radiology_staff', 'clinic', 'hospital', 'facility_staff']);
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-firebase-token',

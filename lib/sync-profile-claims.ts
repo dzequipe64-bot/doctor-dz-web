@@ -1,8 +1,8 @@
 import type { User } from 'firebase/auth';
 
-export type VerifiedAppRole = 'patient' | 'doctor' | 'lab' | 'pharmacy' | 'doctor_staff' | 'radiology' | 'radiology_staff';
+export type VerifiedAppRole = 'patient' | 'doctor' | 'lab' | 'pharmacy' | 'doctor_staff' | 'radiology' | 'radiology_staff' | 'clinic' | 'hospital' | 'facility_staff';
 
-const appRoles = new Set<VerifiedAppRole>(['patient', 'doctor', 'lab', 'pharmacy', 'doctor_staff', 'radiology', 'radiology_staff']);
+const appRoles = new Set<VerifiedAppRole>(['patient', 'doctor', 'lab', 'pharmacy', 'doctor_staff', 'radiology', 'radiology_staff', 'clinic', 'hospital', 'facility_staff']);
 
 export class MissingProfileError extends Error {
   constructor() {

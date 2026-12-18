@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { RadiologyAttachments, useRadiologyAttachments, type RadiologyAttachment } from '@/app/components/radiology-attachments';
 import { requireSupabaseClient } from '@/lib/supabase';
 import { tx, useRadiologyWorkspace, type RadiologyLocale } from '../workspace';
+import { ClinicExamOrders } from '@/app/components/clinic-exam-orders';
 
 type RadiologyOrder = {
   id: string;
@@ -257,6 +258,8 @@ export default function RadiologyOrdersPage() {
           )}
         </div>
       )}
+      <ClinicExamOrders locale={locale} />
+
       {loading ? (
         <section role="status" aria-live="polite" className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm font-semibold text-slate-600">
           {tx(locale, 'Chargement des demandes…', 'جارٍ تحميل الطلبات…')}

@@ -1,5 +1,6 @@
 'use client';
 
+import { DoctorOwnAppointments, DoctorOwnPatients } from '@/app/components/doctor-own-practice';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
@@ -12,7 +13,7 @@ import { algerianWilayas } from '@/lib/wilayas';
 import { getDoctorLocaleCode, translateDoctorText, useDoctorLocale } from '@/app/doctor/locale';
 
 type Letterhead = { clinicName: string; address: string; phone: string; specialty: string; logoUrl: string | null };
-type Tab = 'dashboard' | 'appointments' | 'dossier' | 'prescription' | 'labs' | 'radiology' | 'referrals' | 'messages' | 'notifications' | 'statistics' | 'profile' | 'cabinet';
+type Tab = 'dashboard' | 'appointments' | 'dossier' | 'prescription' | 'labs' | 'radiology' | 'referrals' | 'messages' | 'notifications' | 'statistics' | 'profile' | 'cabinet' | 'mypatients' | 'myappointments';
 type SharedResult = { result_id: string; test_type: string; tested_at: string; structured_values: Record<string, unknown>; lab_name: string; has_file: boolean };
 type RecentPrescription = { id: string; name: string; dosage: string; instructions: string; frequency_per_day: number; start_date: string; end_date: string | null; created_at: string };
 type DoctorActivity = { today_count: number; active_authorizations_count: number; recent_prescriptions: RecentPrescription[] };
@@ -228,6 +229,8 @@ function DoctorTabIcon({ tab }: { tab: Tab }) {
     notifications: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></>,
     statistics: <><path d="M4 20V10M10 20V4M16 20v-7M22 20V7" /></>,
     profile: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
+    mypatients: <><circle cx="9" cy="8" r="3.5" /><path d="M3 21a6 6 0 0 1 12 0M17 8v6M14 11h6" /></>,
+    myappointments: <><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M16 3v4M8 3v4M3 10h18M12 13v5M9.5 15.5h5" /></>,
     cabinet: <><path d="M3 21V8l9-5 9 5v13" /><path d="M7 21v-8h10v8M9 13h6M12 13v8" /></>,
   };
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[tab]}</svg>;
@@ -1371,7 +1374,7 @@ export default function DoctorWorkspacePage() {
   });
 
   const tabs: { id: Tab; label: string }[] = [
-    { id: 'dashboard', label: 'Tableau de bord' }, { id: 'appointments', label: 'Rendez-vous' },
+    { id: 'dashboard', label: 'Tableau de bord' }, { id: 'myappointments', label: 'Mes rendez-vous' }, { id: 'mypatients', label: 'Mes patients' }, { id: 'appointments', label: 'Rendez-vous' },
     { id: 'dossier', label: 'Dossier patient' }, { id: 'prescription', label: 'Ordonnance' }, { id: 'labs', label: 'Analyses' },
     { id: 'radiology', label: 'Imagerie' }, { id: 'referrals', label: 'Références' },
     { id: 'messages', label: 'Messages' }, { id: 'notifications', label: 'Notifications' },
@@ -2135,6 +2138,9 @@ export default function DoctorWorkspacePage() {
               </div>
             </section>
           )}
+
+          {tab === 'mypatients' && <DoctorOwnPatients />}
+          {tab === 'myappointments' && <DoctorOwnAppointments />}
 
           {tab === 'cabinet' && (
             <section className="rounded-[24px] border border-sky-100 bg-white p-5 shadow-sm sm:p-7" aria-labelledby="doctor-cabinet-title">

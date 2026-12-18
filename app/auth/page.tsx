@@ -24,8 +24,15 @@ const categories = [
   { key: 'lab', label: 'مختبر' },
   { key: 'pharmacy', label: 'صيدلية' },
   { key: 'radiology', label: 'مركز أشعة' },
+  { key: 'clinic', label: 'عيادة خاصة' },
+  { key: 'hospital', label: 'مستشفى' },
 ] as const;
 type AppRole = (typeof categories)[number]['key'];
+const facilityNames: Partial<Record<AppRole, { name: string; wilaya: string; pickWilaya: string }>> = {
+  radiology: { name: 'اسم مركز الأشعة', wilaya: 'ولاية مركز الأشعة', pickWilaya: 'اختر ولاية المركز' },
+  clinic: { name: 'اسم العيادة', wilaya: 'ولاية العيادة', pickWilaya: 'اختر ولاية العيادة' },
+  hospital: { name: 'اسم المستشفى', wilaya: 'ولاية المستشفى', pickWilaya: 'اختر ولاية المستشفى' },
+};
 type AuthMethod = 'email' | 'phone';
 type AuthMode = 'register' | 'login';
 type Feedback = { type: 'success' | 'error' | 'info'; text: string; action?: 'login' | 'retry-provisioning' };
@@ -43,6 +50,8 @@ function errorMessage(error: unknown, fallback: string) {
 
 function accountDestination(category: AppRole, status: 'ready' | 'pending' | 'blocked') {
   if (status === 'blocked') return null;
+  if (category === 'clinic') return '/clinic';
+  if (category === 'hospital') return '/hospital';
   if (status === 'pending') return '/verification';
   if (category === 'patient') return '/medical-file';
   if (category === 'doctor') return '/doctor/share';
@@ -147,6 +156,7 @@ async function verifyExistingProfile(user: User, category: AppRole) {
 export default function AuthPage() {
   const router = useRouter();
   const [category, setCategory] = useState<AppRole>('patient');
+  const facility = facilityNames[category];
   const [method, setMethod] = useState<AuthMethod>('email');
   const [mode, setMode] = useState<AuthMode>('register');
   const [consent, setConsent] = useState(false);
@@ -246,11 +256,11 @@ export default function AuthPage() {
       return;
     }
     if (mode === 'register' && !fullName.trim()) {
-      setMessage({ type: 'error', text: category === 'radiology' ? 'أدخل اسم مركز الأشعة لإنشاء الحساب.' : 'أدخل الاسم الكامل لإنشاء الحساب.' });
+      setMessage({ type: 'error', text: facility ? `أدخل ${facility.name} لإنشاء الحساب.` : 'أدخل الاسم الكامل لإنشاء الحساب.' });
       return;
     }
-    if (mode === 'register' && category === 'radiology' && !wilaya.trim()) {
-      setMessage({ type: 'error', text: 'اختر ولاية مركز الأشعة قبل إنشاء الحساب.' });
+    if (mode === 'register' && facility && !wilaya.trim()) {
+      setMessage({ type: 'error', text: `اختر ${facility?.wilaya} قبل إنشاء الحساب.` });
       return;
     }
     if (mode === 'register' && password !== passwordConfirmation) {
@@ -304,11 +314,11 @@ export default function AuthPage() {
       return;
     }
     if (!fullName.trim()) {
-      setMessage({ type: 'error', text: category === 'radiology' ? 'أدخل اسم مركز الأشعة لإكمال ملف الحساب.' : 'أدخل الاسم الكامل لإكمال ملف الحساب.' });
+      setMessage({ type: 'error', text: facility ? `أدخل ${facility.name} لإكمال ملف الحساب.` : 'أدخل الاسم الكامل لإكمال ملف الحساب.' });
       return;
     }
-    if (category === 'radiology' && !wilaya.trim()) {
-      setMessage({ type: 'error', text: 'اختر ولاية مركز الأشعة لإكمال ملف الحساب.' });
+    if (facility && !wilaya.trim()) {
+      setMessage({ type: 'error', text: `اختر ${facility?.wilaya} لإكمال ملف الحساب.` });
       return;
     }
     setIsSubmitting(true);
@@ -326,11 +336,11 @@ export default function AuthPage() {
       return;
     }
     if (mode === 'register' && !fullName.trim()) {
-      setMessage({ type: 'error', text: category === 'radiology' ? 'أدخل اسم مركز الأشعة لإنشاء الحساب.' : 'أدخل الاسم الكامل لإنشاء الحساب.' });
+      setMessage({ type: 'error', text: facility ? `أدخل ${facility.name} لإنشاء الحساب.` : 'أدخل الاسم الكامل لإنشاء الحساب.' });
       return;
     }
-    if (mode === 'register' && category === 'radiology' && !wilaya.trim()) {
-      setMessage({ type: 'error', text: 'اختر ولاية مركز الأشعة قبل إنشاء الحساب.' });
+    if (mode === 'register' && facility && !wilaya.trim()) {
+      setMessage({ type: 'error', text: `اختر ${facility?.wilaya} قبل إنشاء الحساب.` });
       return;
     }
     const auth = getFirebaseAuth();
@@ -493,7 +503,7 @@ export default function AuthPage() {
             <form onSubmit={handleEmailSubmit} className="space-y-4">
               {mode === 'register' && (
                 <label className="block">
-                  <span className="mb-2 block text-sm font-bold text-slate-600">{category === 'radiology' ? 'اسم مركز الأشعة' : 'الاسم الكامل'}</span>
+                  <span className="mb-2 block text-sm font-bold text-slate-600">{facility ? facility.name : 'الاسم الكامل'}</span>
                   <input
                     value={fullName}
                     onChange={(event) => setFullName(event.target.value)}
@@ -507,9 +517,9 @@ export default function AuthPage() {
               )}
               {mode === 'register' && (
                 <label className="block">
-                  <span className="mb-2 block text-sm font-bold text-slate-600">{category === 'radiology' ? 'ولاية مركز الأشعة' : 'الولاية (اختياري للتقارير والدليل)'}</span>
-                  <select value={wilaya} onChange={(event) => setWilaya(event.target.value)} autoComplete="address-level1" required={category === 'radiology'} className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800">
-                    <option value="">{category === 'radiology' ? 'اختر ولاية المركز' : 'اختر الولاية أو اتركها فارغة'}</option>
+                  <span className="mb-2 block text-sm font-bold text-slate-600">{facility ? facility.wilaya : 'الولاية (اختياري للتقارير والدليل)'}</span>
+                  <select value={wilaya} onChange={(event) => setWilaya(event.target.value)} autoComplete="address-level1" required={Boolean(facility)} className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800">
+                    <option value="">{facility ? facility.pickWilaya : 'اختر الولاية أو اتركها فارغة'}</option>
                     {algerianWilayas.map((item) => <option key={item} value={item}>{item}</option>)}
                   </select>
                 </label>
@@ -551,15 +561,15 @@ export default function AuthPage() {
             <div className="space-y-4">
               {mode === 'register' && (
                 <label className="block">
-                  <span className="mb-2 block text-sm font-bold text-slate-600">{category === 'radiology' ? 'اسم مركز الأشعة' : 'الاسم الكامل'}</span>
+                  <span className="mb-2 block text-sm font-bold text-slate-600">{facility ? facility.name : 'الاسم الكامل'}</span>
                   <input value={fullName} onChange={(event) => setFullName(event.target.value)} autoComplete="name" className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800" type="text" maxLength={160} required />
                 </label>
               )}
               {mode === 'register' && (
                 <label className="block">
-                  <span className="mb-2 block text-sm font-bold text-slate-600">{category === 'radiology' ? 'ولاية مركز الأشعة' : 'الولاية (اختياري للتقارير والدليل)'}</span>
-                  <select value={wilaya} onChange={(event) => setWilaya(event.target.value)} autoComplete="address-level1" required={category === 'radiology'} className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800">
-                    <option value="">{category === 'radiology' ? 'اختر ولاية المركز' : 'اختر الولاية أو اتركها فارغة'}</option>
+                  <span className="mb-2 block text-sm font-bold text-slate-600">{facility ? facility.wilaya : 'الولاية (اختياري للتقارير والدليل)'}</span>
+                  <select value={wilaya} onChange={(event) => setWilaya(event.target.value)} autoComplete="address-level1" required={Boolean(facility)} className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800">
+                    <option value="">{facility ? facility.pickWilaya : 'اختر الولاية أو اتركها فارغة'}</option>
                     {algerianWilayas.map((item) => <option key={item} value={item}>{item}</option>)}
                   </select>
                 </label>

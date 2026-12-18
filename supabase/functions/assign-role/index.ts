@@ -7,7 +7,8 @@ declare const Deno: {
   serve(handler: (request: Request) => Response | Promise<Response>): void;
 };
 
-const allowedRoles = new Set(['patient', 'doctor', 'lab', 'pharmacy', 'radiology']);
+const allowedRoles = new Set(['patient', 'doctor', 'lab', 'pharmacy', 'radiology', 'clinic', 'hospital']);
+const facilityRoleLabels: Record<string, string> = { radiology: 'مركز الأشعة', clinic: 'العيادة', hospital: 'المستشفى' };
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
@@ -68,7 +69,7 @@ async function handler(request: Request) {
 
   const appRole = body.app_role;
   if (typeof appRole !== 'string' || !allowedRoles.has(appRole)) {
-    return jsonResponse({ error: 'اختر فئة عامة صالحة: مريض أو طبيب أو مختبر أو صيدلية أو مركز أشعة.' }, 400);
+    return jsonResponse({ error: 'اختر فئة عامة صالحة: مريض أو طبيب أو مختبر أو صيدلية أو مركز أشعة أو عيادة خاصة أو مستشفى.' }, 400);
   }
   if (body.consent !== true || typeof body.consent_version !== 'string' || !body.consent_version.trim()) {
     return jsonResponse({ error: 'الموافقة على الخصوصية مطلوبة قبل إنشاء الحساب.' }, 400);
@@ -82,8 +83,9 @@ async function handler(request: Request) {
   if (wilaya.length > 80 || (wilaya.length > 0 && wilaya.length < 2)) {
     return jsonResponse({ error: 'اسم الولاية اختياري ويجب أن يتراوح بين حرفين و٨٠ حرفاً.' }, 400);
   }
-  if (appRole === 'radiology' && !wilaya) {
-    return jsonResponse({ error: 'ولاية مركز الأشعة مطلوبة عند التسجيل.' }, 400);
+  const isFacilityRole = appRole in facilityRoleLabels;
+  if (isFacilityRole && !wilaya) {
+    return jsonResponse({ error: `ولاية ${facilityRoleLabels[appRole]} مطلوبة عند التسجيل.` }, 400);
   }
 
   let auth;
@@ -115,14 +117,14 @@ async function handler(request: Request) {
     return jsonResponse({ error: 'حساب Firebase هذا معطّل. تواصل مع الدعم.' }, 403);
   }
 
-  if (appRole === 'radiology') {
+  if (isFacilityRole) {
     const { data: canonicalWilaya, error: wilayaError } = await supabase
       .from('algerian_wilayas')
       .select('name')
       .eq('name', wilaya)
       .maybeSingle();
     if (wilayaError || !canonicalWilaya) {
-      return jsonResponse({ error: 'اختر ولاية مركز الأشعة من القائمة المعتمدة.' }, 400);
+      return jsonResponse({ error: 'اختر ولاية المؤسسة من القائمة المعتمدة.' }, 400);
     }
   }
 
