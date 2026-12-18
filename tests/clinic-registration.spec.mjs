@@ -381,3 +381,35 @@ test('appointment requests come from patient accounts and are handled by the fro
   assert.match(sql, /if not \(context->>'front_desk'\)::boolean/);
   assert.match(sql, /public\.clinic_save_appointment\(p_actor_id/);
 });
+
+test('hospital portal has its own shell, shows planned modules as non-clickable and never claims data it lacks', () => {
+  const shell = read('app', 'components', 'hospital-shell.tsx');
+  const dashboard = read('app', 'components', 'hospital-dashboard.tsx');
+  assert.match(read('app', 'hospital', 'layout.tsx'), /HospitalShell/);
+  assert.match(shell, /pathname === '\/hospital\/register'/);
+  // Planned entries carry no href, so they cannot be opened.
+  assert.match(shell, /\{ icon: 'emergency', label: 'الاستعجالات' \}/);
+  assert.match(dashboard, /verification_status === 'APPROVED'/);
+  assert.match(dashboard, /<FacilityHome kind="hospital" \/>/);
+  for (const section of ['team', 'services', 'visibility', 'notices', 'profile']) {
+    assert.match(read('app', 'hospital', section, 'page.tsx'), new RegExp(`kind="hospital" section="${section}"`));
+  }
+});
+
+test('the clinic owner can send notices and the portal explains who reads medical records', () => {
+  const fn = read('supabase', 'functions', 'facility-registration', 'index.ts');
+  assert.match(fn, /'registration', 'notice\.send'\]/);
+  assert.match(fn, /includes\('consultation'\)/);
+});
+
+test('a doctor keeps private patient files and own appointments that no other account can read', () => {
+  const sql = code(read('supabase', 'migrations', '069_doctor_own_patients.sql'));
+  assert.match(sql, /revoke all on public\.doctor_own_patients, public\.doctor_own_appointments from public, anon, authenticated/);
+  assert.match(sql, /auth\.jwt\(\) ->> 'app_role' is distinct from 'doctor'/);
+  assert.match(sql, /where id = p_id and doctor_id = actor/);
+  assert.match(sql, /errcode = '23P01'/);
+  assert.doesNotMatch(sql, /grant execute on function public\.doctor_own_actor/);
+  const page = read('app', 'doctor', 'share', 'page.tsx');
+  assert.match(page, /tab === 'mypatients' && <DoctorOwnPatients \/>/);
+  assert.match(page, /tab === 'myappointments' && <DoctorOwnAppointments \/>/);
+});
