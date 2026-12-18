@@ -424,3 +424,19 @@ test('linking a doctor file to a patient account needs the patient to accept and
   assert.doesNotMatch(view, /reason|allergies|medical_history|notes/);
   assert.match(sql, /o\.link_account_id = auth\.jwt\(\) ->> 'sub'/);
 });
+
+test('hospital wards, rooms and beds are service-role only and gated by hospital role and approval', () => {
+  const sql = code(read('supabase', 'migrations', '071_hospital_wards_beds.sql'));
+  for (const table of ['hospital_wards', 'hospital_rooms', 'hospital_beds']) {
+    assert.match(sql, new RegExp(`alter table public\\.${table} enable row level security`));
+  }
+  assert.match(sql, /revoke all on public\.hospital_wards, public\.hospital_rooms, public\.hospital_beds from public, anon, authenticated/);
+  assert.doesNotMatch(sql, /grant execute on function public\.hospital_[a-z_]+\([^)]*\) to (anon|authenticated)/);
+  assert.match(sql, /'APPROVED'/);
+  const fn = read('supabase', 'functions', 'facility-registration', 'index.ts');
+  assert.match(fn, /hospital_get_structure/);
+  assert.match(fn, /hospital_set_bed_status/);
+  assert.match(read('app', 'hospital', 'wards', 'page.tsx'), /mode="structure"/);
+  assert.match(read('app', 'hospital', 'beds', 'page.tsx'), /mode="board"/);
+  assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/beds'/);
+});

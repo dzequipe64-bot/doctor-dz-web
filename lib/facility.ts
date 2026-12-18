@@ -218,3 +218,19 @@ export type ClinicConsultation = {
   lab_requests: string; radiology_requests: string; prescription: PrescriptionLine[];
   can_edit: boolean; patient: string; birth_date: string | null; allergies: string; doctor: string; clinic: string;
 };
+
+export type HospitalBed = { id: string; label: string; status: 'available' | 'occupied' | 'cleaning' | 'maintenance' | 'out_of_service' };
+export type HospitalRoom = { id: string; name: string; floor: string; status: 'active' | 'inactive'; beds: HospitalBed[] };
+export type HospitalWard = { id: string; name: string; kind: string; description: string; status: 'active' | 'inactive'; rooms: HospitalRoom[] };
+export type HospitalStructure = {
+  can_manage: boolean; can_update_status: boolean;
+  summary: { beds: number; available: number; occupied: number; cleaning: number; unavailable: number };
+  wards: HospitalWard[];
+};
+export const wardKindLabels: Record<string, string> = {
+  general: 'جناح عام', surgery: 'جراحة', maternity: 'أمومة وتوليد', pediatrics: 'طب الأطفال',
+  intensive_care: 'العناية المركزة', emergency: 'الاستعجالات', medicine: 'طب باطني', other: 'أخرى',
+};
+export const bedStatusLabels: Record<string, string> = {
+  available: 'شاغر', occupied: 'مشغول', cleaning: 'قيد التنظيف', maintenance: 'صيانة', out_of_service: 'خارج الخدمة',
+};

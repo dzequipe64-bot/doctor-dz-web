@@ -221,6 +221,41 @@ Deno.serve(async (request: Request) => {
     if (body.action === 'update-profile' && !allow('profile.edit')) return forbidden();
     if (body.action === 'set-services' && !allow('services.edit')) return forbidden();
 
+    if (['hospital-structure', 'hospital-save-ward', 'hospital-save-room', 'hospital-add-beds', 'hospital-bed-status'].includes(String(body.action))) {
+      const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
+      // Role and approval checks live in hospital_context inside the database.
+      const actor = decoded.uid;
+      const rpc = body.action === 'hospital-structure'
+        ? await supabase.rpc('hospital_get_structure', { p_actor_id: actor })
+        : body.action === 'hospital-save-ward'
+          ? await supabase.rpc('hospital_save_ward', {
+            p_actor_id: actor, p_id: uuid(body.id), p_name: text(body.name, 100), p_kind: text(body.kind, 20),
+            p_description: text(body.description, 500), p_active: body.active !== false,
+          })
+          : body.action === 'hospital-save-room'
+            ? await supabase.rpc('hospital_save_room', {
+              p_actor_id: actor, p_id: uuid(body.id), p_ward_id: uuid(body.ward_id), p_name: text(body.name, 60),
+              p_floor: text(body.floor, 30), p_active: body.active !== false,
+            })
+            : body.action === 'hospital-add-beds'
+              ? await supabase.rpc('hospital_add_beds', {
+                p_actor_id: actor, p_room_id: uuid(body.room_id), p_count: Number(body.count), p_prefix: text(body.prefix, 30),
+              })
+              : await supabase.rpc('hospital_set_bed_status', { p_actor_id: actor, p_bed_id: uuid(body.bed_id), p_status: text(body.status, 20) });
+      if (rpc.error) {
+        const code = rpc.error.code;
+        if (code === '42501') return forbidden();
+        if (code === '23505') return jsonResponse({ error: 'يوجد عنصر بهذا الاسم.' }, 409);
+        if (code === 'P0002') return jsonResponse({ error: 'العنصر غير موجود في مستشفاك.' }, 404);
+        if (code === '54000') return jsonResponse({ error: 'تم بلوغ الحد الأقصى للأسرّة.' }, 429);
+        if (['22023', '23514', '22P02'].includes(String(code))) {
+          return jsonResponse({ error: 'إحدى القيم المدخلة غير صالحة. تأكد من الاسم والعدد.' }, 400);
+        }
+        return rpcFailure(rpc.error);
+      }
+      return jsonResponse({ ok: true, ...(body.action === 'hospital-structure' ? { structure: rpc.data } : {}) });
+    }
+
     if (['clinic-structure', 'clinic-save-department', 'clinic-save-doctor'].includes(String(body.action))) {
       const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
       // Role, approval and subscription checks live in clinic_context inside the database.

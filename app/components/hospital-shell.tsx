@@ -41,8 +41,8 @@ export function HospitalIcon({ name, className = 'h-5 w-5' }: { name: HospitalIc
 // Entries without an href are planned but not built yet: listed, never clickable.
 const links: { href?: string; icon: HospitalIconName; label: string }[] = [
   { href: '/hospital', icon: 'dashboard', label: 'لوحة التحكم' },
-  { icon: 'departments', label: 'المصالح والأجنحة' },
-  { icon: 'bed', label: 'الأسرّة والغرف' },
+  { href: '/hospital/wards', icon: 'departments', label: 'المصالح والأجنحة' },
+  { href: '/hospital/beds', icon: 'bed', label: 'الأسرّة والغرف' },
   { icon: 'patients', label: 'المرضى والاستشفاء' },
   { icon: 'emergency', label: 'الاستعجالات' },
   { icon: 'theatre', label: 'قاعات العمليات' },

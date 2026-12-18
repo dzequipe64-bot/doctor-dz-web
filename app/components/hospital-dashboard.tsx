@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { getAuth, onAuthStateChanged, type User } from 'firebase/auth';
 import { getFirebaseApp } from '@/lib/firebase';
-import { facilityRequest, formatDate, verificationStatusLabels, type FacilitySnapshot, type StaffList } from '@/lib/facility';
+import { facilityRequest, formatDate, verificationStatusLabels, type FacilitySnapshot, type HospitalStructure, type StaffList } from '@/lib/facility';
 import { facilityMediaUrl } from '@/lib/professional-media';
 import { Notice, SignInPrompt } from '../phase2-ui';
 import { CopyCode } from './copy-code';
@@ -28,7 +28,6 @@ const actions: { href: string; icon: HospitalIconName; label: string; tone: keyo
 // Planned modules, shown honestly as "soon": nothing here pretends to work.
 const planned: { icon: HospitalIconName; title: string; text: string }[] = [
   { icon: 'emergency', title: 'الاستعجالات', text: 'تسجيل الحالات الواردة وتصنيف درجة الاستعجال وتتبّع كل حالة.' },
-  { icon: 'bed', title: 'الأسرّة والغرف', text: 'خريطة الأسرّة المشغولة والشاغرة لكل جناح ومصلحة.' },
   { icon: 'patients', title: 'الاستشفاء', text: 'دخول المريض وخروجه ومتابعة إقامته وملفه الطبي.' },
   { icon: 'theatre', title: 'قاعات العمليات', text: 'جدولة العمليات الجراحية وتخصيص الفرق والقاعات.' },
   { icon: 'calendar', title: 'مناوبات الأطباء', text: 'جدول المناوبات الليلية وأيام العطل لكل مصلحة.' },
@@ -78,6 +77,7 @@ export function HospitalDashboard() {
   const [error, setError] = useState('');
   const [snapshot, setSnapshot] = useState<FacilitySnapshot | null>(null);
   const [staff, setStaff] = useState<StaffList | null>(null);
+  const [beds, setBeds] = useState<HospitalStructure['summary'] | null>(null);
 
   const load = useCallback(async (current: User) => {
     setError('');
@@ -87,6 +87,10 @@ export function HospitalDashboard() {
       if ((data.my_permissions ?? []).includes('staff.manage') && data.facility?.verification_status === 'APPROVED') {
         await facilityRequest<{ staff: StaffList }>(current, { action: 'staff-list' })
           .then((result) => setStaff(result.staff)).catch(() => undefined);
+      }
+      if (data.facility?.verification_status === 'APPROVED') {
+        await facilityRequest<{ structure: HospitalStructure }>(current, { action: 'hospital-structure' })
+          .then((result) => setBeds(result.structure.summary)).catch(() => undefined);
       }
       if (data.notifications.some((item) => !item.read_at)) {
         void facilityRequest(current, { action: 'mark-notifications-read' }).catch(() => undefined);
@@ -144,7 +148,7 @@ export function HospitalDashboard() {
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Stat icon="team" tone="teal" label={t('الموظفون')} href="/hospital/team" value={members ? members.length : null} />
-            <Stat icon="bed" tone="cyan" label={t('سعة الأسرّة')} value={facility.bed_capacity ?? null} />
+            <Stat icon="bed" tone="cyan" label={beds && beds.beds > 0 ? t('أسرّة شاغرة') : t('سعة الأسرّة')} href="/hospital/beds" value={beds && beds.beds > 0 ? `${beds.available} / ${beds.beds}` : (facility.bed_capacity ?? null)} />
             <Stat icon="departments" tone="emerald" label={t('عدد الغرف')} value={facility.room_count ?? null} />
             <Stat icon="services" tone="amber" label={t('خدمات متاحة')} href="/hospital/services" value={`${operational} / ${snapshot.services.length}`} />
           </div>
