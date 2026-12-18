@@ -234,3 +234,22 @@ export const wardKindLabels: Record<string, string> = {
 export const bedStatusLabels: Record<string, string> = {
   available: 'شاغر', occupied: 'مشغول', cleaning: 'قيد التنظيف', maintenance: 'صيانة', out_of_service: 'خارج الخدمة',
 };
+
+export type HospitalAdmission = {
+  id: string;
+  patient_name: string;
+  birth_date: string | null;
+  sex: string;
+  phone: string;
+  reason: string;
+  diagnosis: string;
+  attending_doctor: string;
+  bed_id: string | null;
+  bed_label: string;
+  status: 'admitted' | 'discharged';
+  admitted_at: string;
+  discharged_at: string | null;
+  discharge_summary: string;
+};
+
+export type HospitalAdmissions = { can_admit: boolean; items: HospitalAdmission[] };

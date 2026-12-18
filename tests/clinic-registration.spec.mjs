@@ -440,3 +440,14 @@ test('hospital wards, rooms and beds are service-role only and gated by hospital
   assert.match(read('app', 'hospital', 'beds', 'page.tsx'), /mode="board"/);
   assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/beds'/);
 });
+
+test('hospital admissions are service-role only, drive bed status and block manual flips of occupied beds', () => {
+  const sql = code(read('supabase', 'migrations', '072_hospital_admissions.sql'));
+  assert.match(sql, /alter table public\.hospital_admissions enable row level security/);
+  assert.match(sql, /revoke all on public\.hospital_admissions from public, anon, authenticated/);
+  assert.match(sql, /create unique index hospital_admissions_one_per_bed[\s\S]*where status = 'admitted'/);
+  assert.match(sql, /errcode = 'CL009'/);
+  assert.doesNotMatch(sql, /to (anon|authenticated)\s*;/);
+  assert.match(read('supabase', 'functions', 'facility-registration', 'index.ts'), /hospital_discharge_admission/);
+  assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/admissions'/);
+});

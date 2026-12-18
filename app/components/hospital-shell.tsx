@@ -43,7 +43,7 @@ const links: { href?: string; icon: HospitalIconName; label: string }[] = [
   { href: '/hospital', icon: 'dashboard', label: 'لوحة التحكم' },
   { href: '/hospital/wards', icon: 'departments', label: 'المصالح والأجنحة' },
   { href: '/hospital/beds', icon: 'bed', label: 'الأسرّة والغرف' },
-  { icon: 'patients', label: 'المرضى والاستشفاء' },
+  { href: '/hospital/admissions', icon: 'patients', label: 'المرضى والاستشفاء' },
   { icon: 'emergency', label: 'الاستعجالات' },
   { icon: 'theatre', label: 'قاعات العمليات' },
   { icon: 'calendar', label: 'المواعيد والمناوبات' },

@@ -246,6 +246,7 @@ Deno.serve(async (request: Request) => {
         const code = rpc.error.code;
         if (code === '42501') return forbidden();
         if (code === '23505') return jsonResponse({ error: 'يوجد عنصر بهذا الاسم.' }, 409);
+        if (code === 'CL009') return jsonResponse({ error: 'هذا السرير يشغله مريض مُستشفى. أنهِ الاستشفاء أو انقله أولاً.' }, 409);
         if (code === 'P0002') return jsonResponse({ error: 'العنصر غير موجود في مستشفاك.' }, 404);
         if (code === '54000') return jsonResponse({ error: 'تم بلوغ الحد الأقصى للأسرّة.' }, 429);
         if (['22023', '23514', '22P02'].includes(String(code))) {
@@ -254,6 +255,40 @@ Deno.serve(async (request: Request) => {
         return rpcFailure(rpc.error);
       }
       return jsonResponse({ ok: true, ...(body.action === 'hospital-structure' ? { structure: rpc.data } : {}) });
+    }
+
+    if (['hospital-admissions', 'hospital-admit', 'hospital-transfer', 'hospital-discharge'].includes(String(body.action))) {
+      const uuid = (value: unknown) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value, 40)) ? text(value, 40) : null);
+      // Role and approval checks live in hospital_admission_context inside the database.
+      const actor = decoded.uid;
+      const rpc = body.action === 'hospital-admissions'
+        ? await supabase.rpc('hospital_list_admissions', { p_actor_id: actor, p_status: body.status === 'discharged' ? 'discharged' : 'admitted' })
+        : body.action === 'hospital-admit'
+          ? await supabase.rpc('hospital_admit', {
+            p_actor_id: actor,
+            p_data: {
+              patient_name: text(body.patient_name, 120), birth_date: /^\d{4}-\d{2}-\d{2}$/.test(text(body.birth_date, 10)) ? text(body.birth_date, 10) : '',
+              sex: ['male', 'female'].includes(text(body.sex, 10)) ? text(body.sex, 10) : '', phone: text(body.phone, 32),
+              reason: text(body.reason, 500), diagnosis: text(body.diagnosis, 500), attending_doctor: text(body.attending_doctor, 120),
+              bed_id: uuid(body.bed_id) ?? '',
+            },
+          })
+          : body.action === 'hospital-transfer'
+            ? await supabase.rpc('hospital_transfer_admission', { p_actor_id: actor, p_id: uuid(body.id), p_bed_id: uuid(body.bed_id) })
+            : await supabase.rpc('hospital_discharge_admission', { p_actor_id: actor, p_id: uuid(body.id), p_summary: text(body.summary, 2000) });
+      if (rpc.error) {
+        const code = rpc.error.code;
+        if (code === '42501') return forbidden();
+        if (code === 'P0002') return jsonResponse({ error: 'ملف الاستشفاء غير موجود أو أُغلق.' }, 404);
+        if (code === 'CL008') return jsonResponse({ error: 'السرير غير شاغر. اختر سريراً شاغراً في جناح مفعّل.' }, 409);
+        if (code === '23505') return jsonResponse({ error: 'السرير مشغول بمريض آخر.' }, 409);
+        if (code === '54000') return jsonResponse({ error: 'تم بلوغ حد التسجيل. حاول لاحقاً.' }, 429);
+        if (['22023', '23514', '22P02', '22007', '22008'].includes(String(code))) {
+          return jsonResponse({ error: 'إحدى القيم المدخلة غير صالحة. تأكد من اسم المريض والسرير.' }, 400);
+        }
+        return rpcFailure(rpc.error);
+      }
+      return jsonResponse({ ok: true, ...(body.action === 'hospital-admissions' ? { admissions: rpc.data } : {}) });
     }
 
     if (['clinic-structure', 'clinic-save-department', 'clinic-save-doctor'].includes(String(body.action))) {
