@@ -548,3 +548,16 @@ test('medicine catalogue is read-only for signed-in users and searched with esca
   assert.match(page, /doctor-medicine-hints/);
   assert.match(read('scripts', 'medicines-to-sql.mjs'), /on conflict do nothing/);
 });
+
+test('medicine catalogue learns only drug names from doctor prescriptions and hides single-doctor spellings', () => {
+  const sql = code(read('supabase', 'migrations', '081_medicines_learn_from_prescriptions.sql'));
+  assert.match(sql, /after insert on public\.patient_medications/);
+  assert.match(sql, /when \(new\.source = 'doctor'\)/);
+  assert.match(sql, /perform public\.learn_medicine\(new\.name, new\.prescribed_by, 1\)/);
+  assert.doesNotMatch(sql, /new\.(dosage|instructions|patient_id)/);
+  assert.match(sql, /source = 'import' or doctors_count >= 2/);
+  assert.match(sql, /exception when others then/);
+  assert.match(sql, /alter table public\.medicine_usage|revoke all on public\.medicine_usage from public, anon, authenticated/);
+  assert.match(sql, /revoke all on function public\.learn_medicine\(text, text, integer\) from public, anon, authenticated/);
+  assert.doesNotMatch(sql, /grant [^;]*on public\.medicine_usage to (anon|authenticated)/);
+});
