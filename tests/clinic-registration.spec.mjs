@@ -620,3 +620,14 @@ test('email reminders are opt-in, generic and de-duplicated', () => {
   assert.match(reminders, /action === 'email-set'/);
   assert.match(read('app', 'medical-file', 'medication-workspace.tsx'), /أوافق وأفعّل تذكيرات البريد/);
 });
+
+test('reminder scheduling keeps its URL and secret in Vault and runs only for trusted roles', () => {
+  const raw = read('supabase', 'migrations', '084_schedule_reminder_dispatch.sql');
+  const sql = code(raw);
+  assert.match(sql, /vault\.decrypted_secrets where name = 'reminder_dispatch_secret'/);
+  assert.match(sql, /if target_url is null or shared_secret is null then\s+return;/);
+  assert.match(sql, /revoke all on function public\.dispatch_reminders\(\) from public, anon, authenticated/);
+  assert.match(sql, /'\* \* \* \* \*'/);
+  assert.doesNotMatch(sql, /supabase\.co\/functions/);
+  assert.doesNotMatch(sql, /x-reminder-secret['"]?\s*,\s*'[^']{8,}'/);
+});
