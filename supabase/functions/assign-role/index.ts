@@ -83,6 +83,10 @@ async function handler(request: Request) {
   if (wilaya.length > 80 || (wilaya.length > 0 && wilaya.length < 2)) {
     return jsonResponse({ error: 'اسم الولاية اختياري ويجب أن يتراوح بين حرفين و٨٠ حرفاً.' }, 400);
   }
+  const commune = typeof body.commune === 'string' ? body.commune.trim() : '';
+  if (commune && (!wilaya || commune.length < 2 || commune.length > 100)) {
+    return jsonResponse({ error: 'اختر الولاية أولاً ثم بلدية من قائمتها.' }, 400);
+  }
   const isFacilityRole = appRole in facilityRoleLabels;
   if (isFacilityRole && !wilaya) {
     return jsonResponse({ error: `ولاية ${facilityRoleLabels[appRole]} مطلوبة عند التسجيل.` }, 400);
@@ -128,6 +132,18 @@ async function handler(request: Request) {
     }
   }
 
+  if (commune) {
+    const { data: canonicalCommune, error: communeError } = await supabase
+      .from('algerian_communes')
+      .select('name')
+      .eq('wilaya', wilaya)
+      .eq('name', commune)
+      .maybeSingle();
+    if (communeError || !canonicalCommune) {
+      return jsonResponse({ error: 'اختر بلدية تابعة للولاية المحددة من القائمة.' }, 400);
+    }
+  }
+
   const previousClaims = firebaseUser.customClaims ?? {};
   if ('app_role' in previousClaims || 'app_role' in decoded) {
     return jsonResponse({ error: 'تم تعيين فئة Doctor DZ لهذا الحساب مسبقاً. سجّل الدخول بدلاً من إنشاء حساب جديد.' }, 409);
@@ -154,6 +170,13 @@ async function handler(request: Request) {
     return jsonResponse({
       error: `تعذر إنشاء ملف الحساب (رمز الخطأ ${errorCode}). تحقق من إعداد قاعدة البيانات وخدمة التسجيل.`,
     }, 500);
+  }
+
+  if (commune) {
+    // The commune was validated above; if saving it still fails the account stays valid and the
+    // user can set it later, so this must not abort the registration.
+    const { error: saveCommuneError } = await supabase.from('profiles').update({ commune }).eq('user_id', decoded.uid);
+    if (saveCommuneError) console.error('Saving commune failed', { code: saveCommuneError.code });
   }
 
   try {

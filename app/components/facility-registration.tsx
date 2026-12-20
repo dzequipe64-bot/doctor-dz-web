@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getAuth, onAuthStateChanged, type User } from 'firebase/auth';
 import { getFirebaseApp } from '@/lib/firebase';
 import { algerianWilayas } from '@/lib/wilayas';
+import { CommuneSelect } from './commune-select';
 import {
   clinicKinds, documentStatusLabels, facilityRequest, hospitalKinds, legalForms, publicKinds,
   type FacilityDirector, type FacilityGeneral, type FacilityLegal, type FacilityPublic, type FacilitySnapshot,
@@ -310,8 +311,8 @@ export function FacilityRegistration({ kind }: { kind: 'clinic' | 'hospital' }) 
                   <Pick label={`نوع ${copy.noun}`} value={general.facility_kind} onChange={setG('facility_kind')} options={isPublic ? publicKinds : copy.kinds} />
                   <Area label={`وصف ${copy.noun}`} value={general.description} onChange={setG('description')} max={1500} />
                   <Field label="العنوان" value={general.address} onChange={(e) => setG('address')(e.target.value)} maxLength={300} required />
-                  <Pick label="الولاية" value={general.wilaya} onChange={setG('wilaya')} options={algerianWilayas} required />
-                  <Field label="البلدية" value={general.commune} onChange={(e) => setG('commune')(e.target.value)} maxLength={100} required />
+                  <Pick label="الولاية" value={general.wilaya} onChange={(value) => setGeneral((current) => ({ ...current, wilaya: value, commune: value === current.wilaya ? current.commune : '' }))} options={algerianWilayas} required />
+                  <CommuneSelect label={t('البلدية')} wilaya={general.wilaya} value={general.commune} onChange={setG('commune')} required />
                   <Field label="الرمز البريدي" value={general.postal_code} onChange={(e) => setG('postal_code')(e.target.value)} maxLength={16} />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="خط العرض (اختياري)" dir="ltr" inputMode="decimal" value={general.latitude} onChange={(e) => setG('latitude')(e.target.value)} placeholder="36.7538" />

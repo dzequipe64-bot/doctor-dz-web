@@ -1,6 +1,7 @@
 import { cert, getApps, initializeApp } from 'npm:firebase-admin@14.5.0/app';
 import { getAuth, type DecodedIdToken } from 'npm:firebase-admin@14.5.0/auth';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.58.0';
+import { sendEmail, siteUrl } from '../_shared/email.ts';
 
 declare const Deno: {
   env: { get(name: string): string | undefined };
@@ -494,6 +495,17 @@ async function changeAdminRole(body: Record<string, unknown>, context: Context, 
   return jsonResponse({ ok: true, admin: grant });
 }
 
+// Tells the account owner about an admin decision. Generic wording only: the reason stays in the app.
+async function notifyDecisionByEmail(supabase: SupabaseClient, userId: string | null, subject: string, message: string) {
+  if (!userId) return;
+  const { data } = await supabase.from('profiles').select('email').eq('user_id', userId).maybeSingle();
+  await sendEmail(data?.email, subject, `${message}
+
+${siteUrl}
+
+Doctor DZ`);
+}
+
 async function reviewVerification(body: Record<string, unknown>, context: Context) {
   const submissionId = body.submission_id;
   const decision = body.decision;
@@ -507,6 +519,7 @@ async function reviewVerification(body: Record<string, unknown>, context: Contex
   ) {
     return jsonResponse({ error: 'أدخل قراراً صالحاً وسبباً عربياً عند الرفض.' }, 400);
   }
+  const { data: submissionOwner } = await context.supabase.from('verification_submissions').select('user_id').eq('id', submissionId).maybeSingle();
   const { error } = await context.supabase.rpc('admin_review_verification', {
     p_submission_id: submissionId,
     p_actor_id: context.decoded.uid,
@@ -514,6 +527,14 @@ async function reviewVerification(body: Record<string, unknown>, context: Contex
     p_reason: reason || null,
   });
   if (error) return jsonResponse({ error: 'تعذر حفظ قرار المراجعة. قد يكون الطلب قد عولج مسبقاً.' }, 409);
+  await notifyDecisionByEmail(
+    context.supabase,
+    submissionOwner?.user_id ?? null,
+    decision === 'approved' ? 'تم اعتماد حسابك المهني' : 'نتيجة مراجعة حسابك المهني',
+    decision === 'approved'
+      ? 'تمت الموافقة على طلب التحقق من حسابك، ويمكنك الآن استعمال خدماتك المهنية على Doctor DZ.'
+      : 'تمت مراجعة طلب التحقق من حسابك ولم يُعتمد. افتح التطبيق لمعرفة السبب وإعادة الإرسال.',
+  );
   return jsonResponse({ ok: true, status: decision });
 }
 
@@ -612,6 +633,7 @@ async function reviewManualPayment(body: Record<string, unknown>, context: Conte
       (body.decision === 'rejected' && (typeof body.reason !== 'string' || body.reason.trim().length < 3))) {
     return jsonResponse({ error: 'قرار مراجعة إثبات التحويل أو سببه غير صالح.' }, 400);
   }
+  const { data: paymentOwner } = await context.supabase.from('manual_payment_submissions').select('user_id').eq('id', body.submission_id).maybeSingle();
   const { error } = await context.supabase.rpc('review_manual_payment', {
     p_submission_id: body.submission_id,
     p_actor_id: context.decoded.uid,
@@ -622,6 +644,14 @@ async function reviewManualPayment(body: Record<string, unknown>, context: Conte
     if (error.code === 'P0002') return jsonResponse({ error: 'طلب الدفع غير موجود أو تمت مراجعته مسبقاً.' }, 409);
     return jsonResponse({ error: 'تعذر حفظ قرار مراجعة إثبات التحويل.' }, 500);
   }
+  await notifyDecisionByEmail(
+    context.supabase,
+    paymentOwner?.user_id ?? null,
+    body.decision === 'approved' ? 'تم تفعيل اشتراكك' : 'نتيجة مراجعة إثبات الدفع',
+    body.decision === 'approved'
+      ? 'تمت الموافقة على إثبات الدفع وتفعيل اشتراكك على Doctor DZ.'
+      : 'لم يُقبل إثبات الدفع المرسل. افتح التطبيق لمعرفة السبب وإرسال إثبات جديد.',
+  );
   return jsonResponse({ ok: true, status: body.decision });
 }
 

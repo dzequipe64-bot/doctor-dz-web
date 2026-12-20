@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import {
   registerWithEmail,
+  sendEmailVerificationLink,
   getFirebaseAuth,
   sendPasswordReset,
   sendPhoneVerification,
@@ -14,6 +15,7 @@ import {
 import { requireSupabaseClient } from '@/lib/supabase';
 import { syncProfileClaims } from '@/lib/sync-profile-claims';
 import { algerianWilayas } from '@/lib/wilayas';
+import { CommuneSelect } from '@/app/components/commune-select';
 import { onAuthStateChanged } from 'firebase/auth';
 import type { ConfirmationResult, RecaptchaVerifier } from 'firebase/auth';
 
@@ -94,7 +96,7 @@ function authenticationError(error: unknown, mode: AuthMode): Feedback {
   };
 }
 
-async function provisionAccount(user: User, category: AppRole, fullName: string, wilaya: string) {
+async function provisionAccount(user: User, category: AppRole, fullName: string, wilaya: string, commune: string) {
   const token = await user.getIdToken(true);
   const supabase = requireSupabaseClient();
   const { data, error } = await supabase.functions.invoke('assign-role', {
@@ -102,6 +104,7 @@ async function provisionAccount(user: User, category: AppRole, fullName: string,
       app_role: category,
       full_name: fullName,
       wilaya: wilaya || null,
+      commune: wilaya && commune ? commune : null,
       consent: true,
       consent_version: CONSENT_VERSION,
     },
@@ -162,6 +165,7 @@ export default function AuthPage() {
   const [consent, setConsent] = useState(false);
   const [fullName, setFullName] = useState('');
   const [wilaya, setWilaya] = useState('');
+  const [commune, setCommune] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
@@ -198,7 +202,7 @@ export default function AuthPage() {
   const finishRegistration = async (user: User) => {
     let profile: { status: 'ready' | 'pending' };
     try {
-      profile = await provisionAccount(user, category, fullName.trim(), wilaya.trim());
+      profile = await provisionAccount(user, category, fullName.trim(), wilaya.trim(), commune.trim());
     } catch (error) {
       const needsLogin = error instanceof AccountProvisioningError && [401, 403, 409].includes(error.status ?? 0);
       setMessage({
@@ -273,6 +277,8 @@ export default function AuthPage() {
       const user = mode === 'register'
         ? await registerWithEmail(email.trim(), password)
         : await signInWithEmailPassword(email.trim(), password);
+      // Verification link: sent without blocking sign-in. A failed send never aborts the registration.
+      if (mode === 'register') await sendEmailVerificationLink(user).catch(() => undefined);
       await finishAuthentication(user);
     } catch (error) {
       setMessage(authenticationError(error, mode));
@@ -516,13 +522,16 @@ export default function AuthPage() {
                 </label>
               )}
               {mode === 'register' && (
+                <>
                 <label className="block">
                   <span className="mb-2 block text-sm font-bold text-slate-600">{facility ? facility.wilaya : 'الولاية (اختياري للتقارير والدليل)'}</span>
-                  <select value={wilaya} onChange={(event) => setWilaya(event.target.value)} autoComplete="address-level1" required={Boolean(facility)} className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800">
+                  <select value={wilaya} onChange={(event) => { setWilaya(event.target.value); setCommune(''); }} autoComplete="address-level1" required={Boolean(facility)} className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800">
                     <option value="">{facility ? facility.pickWilaya : 'اختر الولاية أو اتركها فارغة'}</option>
                     {algerianWilayas.map((item) => <option key={item} value={item}>{item}</option>)}
                   </select>
                 </label>
+                <CommuneSelect wilaya={wilaya} value={commune} onChange={setCommune} />
+                </>
               )}
               <label className="block">
                 <span className="mb-2 block text-sm font-bold text-slate-600">البريد الإلكتروني</span>
@@ -566,13 +575,16 @@ export default function AuthPage() {
                 </label>
               )}
               {mode === 'register' && (
+                <>
                 <label className="block">
                   <span className="mb-2 block text-sm font-bold text-slate-600">{facility ? facility.wilaya : 'الولاية (اختياري للتقارير والدليل)'}</span>
-                  <select value={wilaya} onChange={(event) => setWilaya(event.target.value)} autoComplete="address-level1" required={Boolean(facility)} className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800">
+                  <select value={wilaya} onChange={(event) => { setWilaya(event.target.value); setCommune(''); }} autoComplete="address-level1" required={Boolean(facility)} className="focus-ring w-full rounded-[15px] border border-slate-200 bg-white px-4 py-3 text-slate-800">
                     <option value="">{facility ? facility.pickWilaya : 'اختر الولاية أو اتركها فارغة'}</option>
                     {algerianWilayas.map((item) => <option key={item} value={item}>{item}</option>)}
                   </select>
                 </label>
+                <CommuneSelect wilaya={wilaya} value={commune} onChange={setCommune} />
+                </>
               )}
               <label className="block">
                 <span className="mb-2 block text-sm font-bold text-slate-600">رقم الهاتف</span>

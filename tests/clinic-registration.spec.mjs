@@ -561,3 +561,35 @@ test('medicine catalogue learns only drug names from doctor prescriptions and hi
   assert.match(sql, /revoke all on function public\.learn_medicine\(text, text, integer\) from public, anon, authenticated/);
   assert.doesNotMatch(sql, /grant [^;]*on public\.medicine_usage to (anon|authenticated)/);
 });
+
+test('commune list covers every wilaya and sign-up validates the commune against its wilaya', () => {
+  const data = JSON.parse(read('public', 'data', 'communes.json'));
+  const wilayas = [...read('lib', 'wilayas.ts').matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  assert.equal(Object.keys(data).length, 58);
+  assert.deepEqual(Object.keys(data).sort(), [...wilayas].sort());
+  assert.ok(Object.values(data).every((list) => Array.isArray(list) && list.length > 0));
+  assert.equal(Object.values(data).flat().length, 1541);
+  const sql = code(read('supabase', 'migrations', '082_algerian_communes.sql'));
+  assert.match(sql, /alter table public\.algerian_communes enable row level security/);
+  assert.match(sql, /revoke all on public\.algerian_communes from public, anon, authenticated/);
+  assert.doesNotMatch(sql, /to (anon|authenticated)\s*;/);
+  assert.match(sql, /before update of wilaya on public\.profiles/);
+  const role = read('supabase', 'functions', 'assign-role', 'index.ts');
+  assert.match(role, /from\('algerian_communes'\)/);
+  const auth = read('app', 'auth', 'page.tsx');
+  assert.equal((auth.match(/<CommuneSelect /g) ?? []).length, 2);
+  assert.match(auth, /commune: wilaya && commune \? commune : null/);
+  assert.match(read('app', 'components', 'facility-registration.tsx'), /<CommuneSelect /);
+});
+
+test('sign-up sends the email verification link without blocking and platform emails never throw', () => {
+  const auth = read('app', 'auth', 'page.tsx');
+  assert.match(auth, /await sendEmailVerificationLink\(user\)\.catch\(\(\) => undefined\)/);
+  const email = read('supabase', 'functions', '_shared', 'email.ts');
+  assert.match(email, /RESEND_API_KEY/);
+  assert.doesNotMatch(email, /re_[A-Za-z0-9]{10,}/);
+  assert.match(email, /return false/);
+  const admin = read('supabase', 'functions', 'admin-operations', 'index.ts');
+  assert.match(admin, /notifyDecisionByEmail\(/);
+  assert.doesNotMatch(admin, /review_reason[^\n]*sendEmail|sendEmail[^\n]*reason/);
+});
