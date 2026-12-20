@@ -196,6 +196,7 @@ export default function MedicationWorkspace({ patientId, user }: { patientId: st
   const [reminderInputs, setReminderInputs] = useState<Record<string, string>>({});
   const [pushConsent, setPushConsent] = useState(false);
   const [pushActive, setPushActive] = useState(false);
+  const [emailReminders, setEmailReminders] = useState<{ enabled: boolean; hasEmail: boolean } | null>(null);
   const [documentFile, setDocumentFile] = useState<File | null>(null);
 
   const loadData = useCallback(async () => {
@@ -302,6 +303,14 @@ export default function MedicationWorkspace({ patientId, user }: { patientId: st
       });
       if (!statusError && typeof data?.active === 'boolean') setPushActive(data.active);
     }).catch(() => undefined);
+  }, [user]);
+
+  useEffect(() => {
+    void invokeFirebaseFunction(user, 'medication-reminders', { body: { action: 'email-status' } })
+      .then(({ data, error: statusError }) => {
+        if (!statusError && typeof data?.enabled === 'boolean') setEmailReminders({ enabled: data.enabled, hasEmail: data.has_email === true });
+      })
+      .catch(() => undefined);
   }, [user]);
 
   const medicationTodayCounts = useMemo(() => {
@@ -614,6 +623,17 @@ export default function MedicationWorkspace({ patientId, user }: { patientId: st
     finally { setBusy(''); }
   }
 
+  async function changeEmailReminders(enabled: boolean) {
+    setBusy('email-reminders'); setError(''); setNotice('');
+    try {
+      const { error: functionError } = await invokeFirebaseFunction(user, 'medication-reminders', { body: { action: 'email-set', enabled } });
+      if (functionError) throw new Error('تعذر حفظ تفضيل تذكيرات البريد. أعد المحاولة.');
+      setEmailReminders((current) => ({ enabled, hasEmail: current?.hasEmail ?? true }));
+      setNotice(enabled ? 'فُعّلت تذكيرات البريد. الرسالة عامة ولا تحتوي اسم دواء أو معلومات طبية.' : 'أُلغيت تذكيرات البريد الإلكتروني.');
+    } catch (caught) { setError(messageOf(caught)); }
+    finally { setBusy(''); }
+  }
+
   async function unsubscribePush() {
     setBusy('push'); setError(''); setNotice('');
     try {
@@ -889,6 +909,15 @@ export default function MedicationWorkspace({ patientId, user }: { patientId: st
                 </div>
               )}
               <p className="mt-2 text-[11px] leading-5 text-slate-500">يمكنك إلغاء الاشتراك هنا أو من إعدادات المتصفح. إدارة الأوقات منفصلة عن إذن الإشعارات.</p>
+              {emailReminders && (
+                <div className="mt-4 rounded-xl border border-sky-100 bg-sky-50/50 p-3">
+                  <p className="text-sm font-black text-brand-deep">تذكيرات بالبريد الإلكتروني</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-600">{emailReminders.hasEmail ? 'نرسل إلى بريد حسابك رسالة عامة عند موعد التذكير، دون اسم دواء أو أي معلومة طبية. تعمل مع خدمة الجدولة والبريد.' : 'حسابك غير مرتبط ببريد إلكتروني، فلا يمكن إرسال تذكيرات بالبريد.'}</p>
+                  {emailReminders.hasEmail && (
+                    <button type="button" disabled={busy === 'email-reminders'} onClick={() => void changeEmailReminders(!emailReminders.enabled)} className={`focus-ring mt-3 min-h-11 rounded-xl px-4 text-sm font-black disabled:opacity-50 ${emailReminders.enabled ? 'border border-red-200 text-red-700 hover:bg-red-50' : 'bg-brand-dark text-white'}`}>{busy === 'email-reminders' ? 'جارٍ الحفظ…' : emailReminders.enabled ? 'إلغاء تذكيرات البريد' : 'أوافق وأفعّل تذكيرات البريد'}</button>
+                  )}
+                </div>
+              )}
             </section>
 
             <div className="mt-6 border-t border-sky-100 pt-5">

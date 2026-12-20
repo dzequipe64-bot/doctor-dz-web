@@ -22,4 +22,8 @@ export async function sendEmail(to: string | null | undefined, subject: string, 
   }
 }
 
+export function emailConfigured() {
+  return Boolean(Deno.env.get('RESEND_API_KEY') && Deno.env.get('EMAIL_FROM'));
+}
+
 export const siteUrl = 'https://doctordz-2d35f.web.app';

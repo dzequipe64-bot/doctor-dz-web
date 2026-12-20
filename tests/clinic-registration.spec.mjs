@@ -602,3 +602,21 @@ test('radiology verification picks the commune from its wilaya and facility deci
   assert.match(admin, /facilityDecisionEmails\[String\(body\.decision\)\]/);
   assert.doesNotMatch(admin, /notifyDecisionByEmail\([^)]*body\.note/);
 });
+
+test('email reminders are opt-in, generic and de-duplicated', () => {
+  const sql = code(read('supabase', 'migrations', '083_email_reminders.sql'));
+  assert.match(sql, /email_enabled boolean not null default false/);
+  assert.match(sql, /revoke all on public\.reminder_email_preferences from public, anon, authenticated/);
+  assert.match(sql, /revoke all on public\.appointment_reminder_deliveries from public, anon, authenticated/);
+  assert.match(sql, /primary key \(appointment_id, starts_at, channel\)/);
+  assert.doesNotMatch(sql, /to (anon|authenticated)\s*;/);
+  const dispatch = read('supabase', 'functions', 'dispatch-medication-reminders', 'index.ts');
+  assert.match(dispatch, /eq\('email_enabled', true\)/);
+  assert.match(dispatch, /eq\('reminder_requested', true\)/);
+  assert.match(dispatch, /emailedThisSlot/);
+  assert.doesNotMatch(dispatch, /sendEmail\([^)]*(medication\.name|dosage|reason|doctor)/);
+  assert.doesNotMatch(dispatch, /requiredEnv\('VAPID/);
+  const reminders = read('supabase', 'functions', 'medication-reminders', 'index.ts');
+  assert.match(reminders, /action === 'email-set'/);
+  assert.match(read('app', 'medical-file', 'medication-workspace.tsx'), /أوافق وأفعّل تذكيرات البريد/);
+});

@@ -51,6 +51,28 @@ async function handler(request: Request) {
     .select('user_id').eq('user_id', decoded.uid).eq('category', 'patient').eq('status', 'ready').maybeSingle();
   if (profileError || !patient) return jsonResponse({ error: 'حساب المريض غير نشط.' }, 403);
 
+  if (body.action === 'email-status') {
+    const [{ data: account, error: accountError }, { data: preference, error: preferenceError }] = await Promise.all([
+      supabase.from('profiles').select('email').eq('user_id', decoded.uid).maybeSingle(),
+      supabase.from('reminder_email_preferences').select('email_enabled').eq('user_id', decoded.uid).maybeSingle(),
+    ]);
+    if (accountError || preferenceError) return jsonResponse({ error: 'تعذر التحقق من تذكيرات البريد.' }, 500);
+    return jsonResponse({ enabled: preference?.email_enabled === true, has_email: Boolean(account?.email) });
+  }
+
+  if (body.action === 'email-set') {
+    if (typeof body.enabled !== 'boolean') return jsonResponse({ error: 'بيانات تذكيرات البريد غير صالحة.' }, 400);
+    if (body.enabled) {
+      const { data: account, error: accountError } = await supabase.from('profiles').select('email').eq('user_id', decoded.uid).maybeSingle();
+      if (accountError) return jsonResponse({ error: 'تعذر التحقق من بريد الحساب.' }, 500);
+      if (!account?.email) return jsonResponse({ error: 'لا يوجد بريد إلكتروني مرتبط بحسابك لإرسال التذكيرات إليه.' }, 400);
+    }
+    const { error } = await supabase.from('reminder_email_preferences')
+      .upsert({ user_id: decoded.uid, email_enabled: body.enabled, updated_at: new Date().toISOString() });
+    if (error) return jsonResponse({ error: 'تعذر حفظ تفضيل تذكيرات البريد.' }, 500);
+    return jsonResponse({ ok: true, enabled: body.enabled });
+  }
+
   if (body.action === 'status') {
     const endpoint = typeof body.endpoint === 'string' ? body.endpoint : '';
     if (!endpoint || endpoint.length > 2048) return jsonResponse({ active: false });
