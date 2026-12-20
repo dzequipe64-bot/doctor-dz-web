@@ -6,6 +6,7 @@ import { getAuth, onAuthStateChanged, type User } from 'firebase/auth';
 import { getFirebaseApp } from '@/lib/firebase';
 import { invokeFirebaseFunction, requireSupabaseClient } from '@/lib/supabase';
 import { algerianWilayas } from '@/lib/wilayas';
+import { useCommuneOptions } from '@/app/components/commune-select';
 
 type VerificationStatus = {
   status: 'pending' | 'approved' | 'rejected';
@@ -62,6 +63,7 @@ export default function VerificationPage() {
   const [contactPhone, setContactPhone] = useState('');
   const [centerWilaya, setCenterWilaya] = useState('');
   const [commune, setCommune] = useState('');
+  const communeChoices = useCommuneOptions(centerWilaya, commune);
   const [streetAddress, setStreetAddress] = useState('');
   const [equipmentSummary, setEquipmentSummary] = useState('');
   const [document, setDocument] = useState<File | null>(null);
@@ -274,7 +276,7 @@ export default function VerificationPage() {
                       <label htmlFor="contact-phone">هاتف الاتصال المسؤول</label>
                       <input id="contact-phone" value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} maxLength={32} minLength={6} required type="tel" autoComplete="tel" placeholder="+213 5xx xx xx xx" />
                       <label htmlFor="center-wilaya">ولاية المركز</label>
-                      <select id="center-wilaya" value={centerWilaya} onChange={(event) => setCenterWilaya(event.target.value)} required>
+                      <select id="center-wilaya" value={centerWilaya} onChange={(event) => { setCenterWilaya(event.target.value); setCommune(''); }} required>
                         <option value="">اختر الولاية</option>
                         {algerianWilayas.map((item) => <option key={item} value={item}>{item}</option>)}
                       </select>
@@ -282,7 +284,10 @@ export default function VerificationPage() {
                         <small>ستُحدّث هذه الولاية بيانات موقع حساب المركز المهني.</small>
                       )}
                       <label htmlFor="center-commune">البلدية</label>
-                      <input id="center-commune" value={commune} onChange={(event) => setCommune(event.target.value)} maxLength={120} required placeholder="اسم بلدية المركز" />
+                      <select id="center-commune" value={commune} onChange={(event) => setCommune(event.target.value)} disabled={communeChoices.disabled} required>
+                        <option value="">{communeChoices.placeholder}</option>
+                        {communeChoices.options.map((item) => <option key={item} value={item}>{item}</option>)}
+                      </select>
                       <label htmlFor="street-address">عنوان الشارع</label>
                       <input id="street-address" value={streetAddress} onChange={(event) => setStreetAddress(event.target.value)} maxLength={300} required placeholder="الحي، اسم الشارع، رقم المؤسسة إن وجد" />
                       <label htmlFor="equipment-summary">ملخص معلوماتي للأجهزة (اختياري)</label>

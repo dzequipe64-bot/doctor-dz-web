@@ -593,3 +593,12 @@ test('sign-up sends the email verification link without blocking and platform em
   assert.match(admin, /notifyDecisionByEmail\(/);
   assert.doesNotMatch(admin, /review_reason[^\n]*sendEmail|sendEmail[^\n]*reason/);
 });
+
+test('radiology verification picks the commune from its wilaya and facility decisions are emailed generically', () => {
+  const page = read('app', 'verification', 'page.tsx');
+  assert.match(page, /useCommuneOptions\(centerWilaya, commune\)/);
+  assert.doesNotMatch(page, /id="center-commune" value=\{commune\} onChange=\{\(event\) => setCommune\(event\.target\.value\)\} maxLength/);
+  const admin = read('supabase', 'functions', 'admin-operations', 'index.ts');
+  assert.match(admin, /facilityDecisionEmails\[String\(body\.decision\)\]/);
+  assert.doesNotMatch(admin, /notifyDecisionByEmail\([^)]*body\.note/);
+});

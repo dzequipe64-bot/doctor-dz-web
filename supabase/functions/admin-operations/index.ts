@@ -995,10 +995,20 @@ async function facilityDocumentUrl(body: Record<string, unknown>, supabase: Supa
   return jsonResponse({ url: data.signedUrl, expires_in: 60 });
 }
 
+const facilityDecisionEmails: Record<string, [string, string]> = {
+  approve: ['تم اعتماد ملف مؤسستك', 'اعتمدت الإدارة ملف مؤسستك وفُعِّل حسابها على Doctor DZ.'],
+  reject: ['لم يُعتمد ملف مؤسستك', 'تمت مراجعة ملف مؤسستك ولم يُعتمد. افتح التطبيق لمعرفة السبب.'],
+  request_documents: ['مطلوب استكمال ملف مؤسستك', 'طلبت الإدارة وثائق إضافية أو تصحيحاً في ملف مؤسستك. افتح التطبيق لمعرفة التفاصيل.'],
+  reopen: ['أُعيد فتح ملف مؤسستك', 'أُعيد فتح ملف مؤسستك ويمكنك تعديله وإعادة إرساله.'],
+  suspend: ['تم إيقاف حساب مؤسستك مؤقتاً', 'أُوقف حساب مؤسستك مؤقتاً. افتح التطبيق لمعرفة السبب.'],
+  reactivate: ['أُعيد تفعيل حساب مؤسستك', 'أُعيد تفعيل حساب مؤسستك على Doctor DZ.'],
+};
+
 async function facilityReview(body: Record<string, unknown>, context: Context) {
   if (typeof body.facility_id !== 'string' || !uuidPattern.test(body.facility_id)) {
     return jsonResponse({ error: 'معرّف المؤسسة غير صالح.' }, 400);
   }
+  const { data: facilityOwner } = await context.supabase.from('healthcare_facilities').select('owner_id').eq('id', body.facility_id).maybeSingle();
   const { data, error } = await context.supabase.rpc('admin_review_facility', {
     p_facility_id: body.facility_id,
     p_actor_id: context.decoded.uid,
@@ -1006,6 +1016,8 @@ async function facilityReview(body: Record<string, unknown>, context: Context) {
     p_note: typeof body.note === 'string' ? body.note : null,
   });
   if (error) return facilityRpcFailure(error);
+  const facilityEmail = facilityDecisionEmails[String(body.decision)];
+  if (facilityEmail) await notifyDecisionByEmail(context.supabase, facilityOwner?.owner_id ?? null, facilityEmail[0], facilityEmail[1]);
   return jsonResponse({ ok: true, status: data });
 }
 
