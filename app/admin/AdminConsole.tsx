@@ -16,6 +16,7 @@ import {
 import { getFirebaseApp } from '@/lib/firebase';
 import { requireSupabaseClient } from '@/lib/supabase';
 import AdminOperations from './operations';
+import { TriageNote, type TriageFlag, type TriageSummary } from './triage';
 import DeletionRequests from './deletion-requests';
 import FacilitiesAdmin from './facilities';
 
@@ -35,6 +36,7 @@ type Verification = {
   street_address: string | null;
   equipment_summary: string | null;
   applicant: { user_id: string; full_name: string; email: string | null; category: string } | null;
+  triage: TriageFlag | null;
 };
 type AdminUser = {
   user_id: string;
@@ -60,6 +62,7 @@ type Dashboard = {
     pending_verifications: number;
     result_status_counts: { visible: number; hidden: number; declined: number };
   };
+  triage_summary?: TriageSummary;
   verifications: Verification[];
   audit: AuditEntry[];
 };
@@ -629,6 +632,11 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
                       <div><span className="admin-section-index">التحقق المهني</span><h2>مراجعة المستندات</h2></div>
                       <span className="admin-quiet-chip">{dashboard?.overview.pending_verifications ?? '—'} طلب معلّق</span>
                     </div>
+                    {dashboard?.triage_summary && dashboard.triage_summary.total > 0 && (
+                      <p className="admin-monitor-note">
+                        ملخص الفحص الآلي: {dashboard.triage_summary.ok} بلا ملاحظات · {dashboard.triage_summary.warn} تحتاج انتباهاً · {dashboard.triage_summary.block} لا تُعتمد قبل مراجعة خاصة. لا يُعتمد أي طلب تلقائياً.
+                      </p>
+                    )}
                     <p className="admin-monitor-note">تُفتح وثيقة الترخيص برابط خاص صالح لمدة دقيقة. اعتمد المعلومات المهنية فقط؛ لا توجد ملفات نتائج طبية في هذا القسم.</p>
                     {dashboard?.verifications.length ? (
                       <div className="admin-verification-list">
@@ -646,6 +654,7 @@ export default function AdminConsole({ redirectAfterMfa = false }: { redirectAft
                               <span>رقم الترخيص</span><code dir="ltr">{entry.license_number}</code>
                               <button type="button" className="admin-secondary small" onClick={() => void openLicense(entry.id)}>فتح المستند الآمن</button>
                             </div>
+                            <TriageNote flag={entry.triage} />
                             {entry.category === 'radiology' && (
                               <div className="mt-3 grid gap-2 rounded-xl border border-sky-100 bg-sky-50/50 p-3 text-sm leading-7 text-slate-700">
                                 <strong>بيانات مركز الأشعة</strong>

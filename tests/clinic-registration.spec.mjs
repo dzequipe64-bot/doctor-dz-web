@@ -522,3 +522,29 @@ test('hospital invoices cap payments at the balance, keep lines fixed and restri
   assert.match(read('app', 'components', 'hospital-shell.tsx'), /href: '\/hospital\/invoices'/);
   assert.match(read('app', 'components', 'hospital-dashboard.tsx'), /href: '\/hospital\/invoices'/);
 });
+
+test('review triage only flags requests, never decides them, and stays service-role only', () => {
+  const sql = code(read('supabase', 'migrations', '079_review_triage.sql'));
+  assert.match(sql, /alter table public\.review_triage_flags enable row level security/);
+  assert.match(sql, /revoke all on public\.review_triage_flags from public, anon, authenticated/);
+  assert.match(sql, /revoke all on function public\.run_review_triage\(\) from public, anon, authenticated/);
+  assert.doesNotMatch(sql, /update public\.(verification_submissions|manual_payment_submissions|profiles|payment_attempts)/);
+  assert.doesNotMatch(sql, /insert into public\.subscriptions|admin_review_verification|review_manual_payment\(/);
+  assert.doesNotMatch(sql, /to (anon|authenticated)\s*;/);
+  const edge = read('supabase', 'functions', 'admin-operations', 'index.ts');
+  assert.match(edge, /run_review_triage/);
+  assert.match(read('app', 'admin', 'triage.tsx'), /لا يتحقق من صحة الوثيقة/);
+});
+
+test('medicine catalogue is read-only for signed-in users and searched with escaped patterns', () => {
+  const sql = code(read('supabase', 'migrations', '080_medicines_catalogue.sql'));
+  assert.match(sql, /alter table public\.medicines enable row level security/);
+  assert.match(sql, /grant select on public\.medicines to authenticated/);
+  assert.doesNotMatch(sql, /grant (all|insert|update|delete)[^;]*on public\.medicines to authenticated/);
+  assert.match(sql, /escape '\\'/);
+  assert.match(sql, /least\(greatest\(coalesce\(p_limit, 8\), 1\), 15\)/);
+  const page = read('app', 'doctor', 'share', 'page.tsx');
+  assert.match(page, /search_medicines/);
+  assert.match(page, /doctor-medicine-hints/);
+  assert.match(read('scripts', 'medicines-to-sql.mjs'), /on conflict do nothing/);
+});

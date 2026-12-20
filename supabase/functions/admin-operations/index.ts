@@ -295,7 +295,27 @@ async function submitVerification(request: Request, context: Context) {
   return jsonResponse({ ok: true, submission_id: data.id, status: 'pending' });
 }
 
+type TriageFlag = { severity: 'ok' | 'warn' | 'block'; reasons: string[] };
+
+// Refreshes the review flags (best effort: a failure must never block the admin screens) and
+// returns them keyed by request id. Flags only guide the reviewer; they never decide anything.
+async function loadTriage(supabase: SupabaseClient, kind: 'verification' | 'manual_payment'): Promise<Map<string, TriageFlag>> {
+  await supabase.rpc('run_review_triage');
+  const { data } = await supabase.from('review_triage_flags').select('target_id, severity, reasons').eq('kind', kind);
+  return new Map((data ?? []).map((row) => [row.target_id as string, { severity: row.severity, reasons: row.reasons ?? [] } as TriageFlag]));
+}
+
+function triageSummary(flags: Iterable<TriageFlag>) {
+  const summary = { total: 0, ok: 0, warn: 0, block: 0 };
+  for (const flag of flags) {
+    summary.total += 1;
+    summary[flag.severity] += 1;
+  }
+  return summary;
+}
+
 async function getDashboard(supabase: SupabaseClient) {
+  const triage = await loadTriage(supabase, 'verification');
   const [
     profiles,
     pendingProfiles,
@@ -351,9 +371,11 @@ async function getDashboard(supabase: SupabaseClient) {
         declined: declinedResults.count ?? 0,
       },
     },
+    triage_summary: triageSummary(triage.values()),
     verifications: queued.map((entry) => ({
       ...entry,
       applicant: applicantById.get(entry.user_id) ?? null,
+      triage: triage.get(entry.id) ?? null,
     })),
     audit: audit.data ?? [],
   };
@@ -523,6 +545,7 @@ async function manualPaymentQueue(supabase: SupabaseClient) {
   if (submissionError) return jsonResponse({ error: 'تعذر تحميل طلبات التحويل قيد المراجعة.' }, 500);
   const queue = submissions ?? [];
   if (!queue.length) return jsonResponse({ requests: [] });
+  const triage = await loadTriage(supabase, 'manual_payment');
 
   const attemptIds = queue.map((entry) => entry.payment_attempt_id);
   const userIds = [...new Set(queue.map((entry) => entry.user_id))];
@@ -557,6 +580,7 @@ async function manualPaymentQueue(supabase: SupabaseClient) {
         user: profile ?? null,
         amount_dzd: attempt?.amount_dzd ?? null,
         plan: attempt ? planById.get(attempt.plan_id) ?? null : null,
+        triage: triage.get(submission.id) ?? null,
       };
     }),
   });

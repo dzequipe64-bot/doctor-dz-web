@@ -5,6 +5,7 @@ import { getAuth } from 'firebase/auth';
 import { getFirebaseApp } from '@/lib/firebase';
 import { requireSupabaseClient } from '@/lib/supabase';
 import { algerianWilayas } from '@/lib/wilayas';
+import { TriageNote, type TriageFlag } from './triage';
 
 type Section = 'finance' | 'content' | 'reports';
 type Plan = { id: string; plan_key: string; name: string; description: string; audience: 'patient_advanced' | 'professional_advertising' | 'doctor' | 'pharmacy' | 'lab' | 'radiology'; duration_months: 1 | 6 | 12; price_dzd: number; promo_price_dzd: number | null; enabled: boolean };
@@ -16,6 +17,7 @@ type ManualPaymentRequest = {
   user: { full_name: string; email: string; category: string; wilaya: string | null } | null;
   amount_dzd: number | null;
   plan: { name: string } | null;
+  triage?: TriageFlag | null;
 };
 type SubscriptionGrantUser = { user_id: string; full_name: string; email: string | null; category: 'doctor' | 'pharmacy' | 'lab' | 'radiology' };
 
@@ -338,6 +340,7 @@ function ManualPaymentReview({ request, busy, run }: {
       <span>{applicant?.email ?? 'بريد غير متاح'} · {applicant?.category ?? '—'} · {applicant?.wilaya ?? 'ولاية غير محددة'}</span>
       <span>{request.plan?.name ?? 'خطة غير متاحة'} · {request.amount_dzd === null ? 'المبلغ غير متاح' : money(request.amount_dzd)} · {localDateTime(request.submitted_at)}</span>
     </div>
+    <div className="admin-form-wide"><TriageNote flag={request.triage} /></div>
     <button type="button" className="admin-secondary small" disabled={busy} onClick={() => void loadProof()}>إنشاء رابط مؤقت للإثبات</button>
     {proofUrl && <a className="admin-secondary small" href={proofUrl} target="_blank" rel="noopener noreferrer">فتح الإثبات · صالح لدقيقة</a>}
     <label className="admin-form-wide">سبب الرفض<textarea value={reason} onChange={(event) => setReason(event.target.value)} minLength={3} maxLength={500} rows={2} placeholder="يظهر هذا السبب لصاحب الطلب" /></label>
